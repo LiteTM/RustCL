@@ -1,0 +1,116 @@
+mod cloud;
+mod config;
+mod console;
+mod files;
+mod http;
+mod network;
+mod paths;
+mod protocol;
+mod software;
+
+use cloud::{lock, Cloud};
+use std::io::{BufRead, IsTerminal, Write};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+#[tokio::main]
+async fn main() {
+    if let Err(e) = run().await {
+        eprintln!("Fatal: {e:#}");
+        std::process::exit(1);
+    }
+}
+
+pub const BANNER: &str = r#"
+ ____            _    ____ _
+|  _ \ _   _ ___| |_ / ___| |
+| |_) | | | / __| __| |   | |
+|  _ <| |_| \__ \ |_| |___| |___
+|_| \_\\__,_|___/\__|\____|_____|
+"#;
+
+async fn run() -> anyhow::Result<()> {
+    println!("\x1b[38;5;208m{BANNER}\x1b[0m\x1b[90m  cloud for PocketMine-MP + WaterdogPE · v{}\x1b[0m\n", cloud::VERSION);
+    let root = std::env::args().nth(1).map(std::path::PathBuf::from).unwrap_or(std::env::current_dir()?);
+    paths::init(std::path::absolute(&root)?)?;
+    let config_path = paths::storage().join("config.json");
+    let first_run = !config_path.exists();
+    let mut cfg: config::MainConfig = config::load(&config_path)?;
+    if first_run && std::io::stdin().is_terminal() {
+        setup(&mut cfg);
+        config::save(&config_path, &cfg)?;
+    }
+    let ss: config::ServerSettings = config::load(&paths::storage().join("server_settings.yml"))?;
+    let logs: config::LogSettings = config::load(&paths::storage().join("log_settings.yml"))?;
+    files::write_global_defaults(&paths::global)?;
+    // Leftovers of a cloud that was killed; nothing can be running from tmp/ yet.
+    for e in std::fs::read_dir(paths::tmp())?.flatten() { let _ = std::fs::remove_dir_all(e.path()); }
+
+    let shared = Arc::new(Mutex::new(Cloud::new(cfg.clone(), ss, logs)));
+    let net_addr = format!("{}:{}", cfg.network.address, cfg.network.port);
+    network::listen(shared.clone(), net_addr.clone(), cfg.network.packet_size_limit).await
+        .map_err(|e| anyhow::anyhow!("cannot listen on {net_addr}: {e}"))?;
+    lock(&shared).success(format!("RustCL {} started in {}", cloud::VERSION, paths::root().display()));
+    lock(&shared).success(format!("Cloud network listening on {net_addr}"));
+
+    if cfg.http_server.enabled {
+        let addr = format!("{}:{}", cfg.http_server.address, cfg.http_server.port);
+        let listener = tokio::net::TcpListener::bind(&addr).await.map_err(|e| anyhow::anyhow!("cannot listen on {addr}: {e}"))?;
+        let app = http::router(shared.clone());
+        tokio::spawn(async move { let _ = axum::serve(listener, app).await; });
+        lock(&shared).success(format!("Web panel + HTTP API on http://{addr} (auth-key in storage/config.json)"));
+    }
+
+    let console_shared = shared.clone();
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lock().lines().map_while(Result::ok) {
+            let mut c = lock(&console_shared);
+            for out in console::run(&mut c, &line) { println!("\x1b[38;5;208m│\x1b[0m {out}"); }
+        }
+    });
+
+    lock(&shared).info("Type 'help' for commands.");
+    let mut ticker = tokio::time::interval(Duration::from_millis(50));
+    let mut deadline = None;
+    loop {
+        tokio::select! {
+            _ = ticker.tick() => {}
+            _ = tokio::signal::ctrl_c() => { lock(&shared).shutdown_step(); }
+        }
+        let mut c = lock(&shared);
+        c.on_tick(&shared);
+        if c.shutdown {
+            let started = *deadline.get_or_insert_with(std::time::Instant::now);
+            if c.shutdown_step() || started.elapsed() > Duration::from_secs(12) {
+                c.kill_all();
+                c.success("Goodbye.");
+                break;
+            }
+        }
+    }
+    // Let background folder cleanup (log archiving, temp folder deletion) finish.
+    let waited = std::time::Instant::now();
+    while cloud::CLEANUPS.load(std::sync::atomic::Ordering::SeqCst) > 0 && waited.elapsed() < Duration::from_secs(15) {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    Ok(())
+}
+
+/// First-run questions (Enter keeps the default), like v4's ConfigSetup.
+fn setup(cfg: &mut config::MainConfig) {
+    let ask = |q: &str, def: &str| -> String {
+        print!("\x1b[38;5;208m?\x1b[0m {q} \x1b[90m[{def}]\x1b[0m: ");
+        let _ = std::io::stdout().flush();
+        let mut s = String::new();
+        let _ = std::io::stdin().read_line(&mut s);
+        let s = s.trim();
+        if s.is_empty() { def.to_string() } else { s.to_string() }
+    };
+    println!("Welcome to RustCL! First-time setup, press Enter to keep a default.");
+    cfg.language = ask("Language (en_US/de_DE)", &cfg.language);
+    cfg.network.port = ask("Cloud network port", &cfg.network.port.to_string()).parse().unwrap_or(cfg.network.port);
+    cfg.http_server.port = ask("Web panel / HTTP API port", &cfg.http_server.port.to_string()).parse().unwrap_or(cfg.http_server.port);
+    let open = ask("Make the web panel reachable from other machines? (yes/no)", "no");
+    if open.starts_with('y') { cfg.http_server.address = "0.0.0.0".into(); }
+    println!("Web panel key: {}", cfg.http_server.auth_key);
+}

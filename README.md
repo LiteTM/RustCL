@@ -1,14 +1,20 @@
 <div align="center">
 
-# Cloud system in Rust (WaterdogPE + PMMP)
+```
+ ____            _    ____ _
+|  _ \ _   _ ___| |_ / ___| |
+| |_) | | | / __| __| |   | |
+|  _ <| |_| \__ \ |_| |___| |___
+|_| \_\\__,_|___/\__|\____|_____|
+```
 
-
+**Cloud system in Rust (WaterdogPE + PMMP)**
 
 [![Rust](https://img.shields.io/badge/Rust-2021-ff8700?logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-ff8700)](#build)
 [![PocketMine-MP](https://img.shields.io/badge/PocketMine--MP-5-ff8700)](https://github.com/pmmp/PocketMine-MP)
 [![WaterdogPE](https://img.shields.io/badge/WaterdogPE-proxy-ff8700)](https://github.com/WaterdogPE/WaterdogPE)
-[![Protocol](https://img.shields.io/badge/RustBridge-compatible-3fb950)]()
+[![Protocol](https://img.shields.io/badge/CloudBridge-compatible-3fb950)](https://github.com/PocketCloudSystem/CloudBridge)
 [![Version](https://img.shields.io/badge/version-1.0.0-555)](rustcl/Cargo.toml)
 
 </div>

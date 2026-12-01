@@ -1,0 +1,223 @@
+//! HTTP API (v4 routes, `auth-key` header) plus the built-in web panel at `/`.
+use crate::cloud::{lock, Pending, Shared, Template};
+use crate::{console, files};
+use axum::extract::{Path, Query, Request, State};
+use axum::http::{HeaderMap, StatusCode};
+use axum::middleware::{self, Next};
+use axum::response::{Html, IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::time::Duration;
+
+type Res = Result<Json<Value>, (StatusCode, Json<Value>)>;
+
+fn err(code: StatusCode, msg: impl Into<String>) -> (StatusCode, Json<Value>) { (code, Json(json!({ "error": msg.into() }))) }
+fn not_found(what: &str) -> (StatusCode, Json<Value>) { err(StatusCode::NOT_FOUND, format!("{what} not found")) }
+fn ok() -> Res { Ok(Json(json!({ "success": true }))) }
+fn done(r: Result<(), String>) -> Res { r.map(|_| Json(json!({ "success": true }))).map_err(|e| err(StatusCode::BAD_REQUEST, e)) }
+fn field<'a>(body: &'a Value, k: &str) -> &'a str { body[k].as_str().unwrap_or("") }
+fn names(body: &Value) -> Vec<String> {
+    match &body["templates"] {
+        Value::Array(a) => a.iter().filter_map(|v| v.as_str().map(String::from)).collect(),
+        Value::String(s) => s.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect(),
+        _ => vec![],
+    }
+}
+
+pub fn router(shared: Shared) -> Router {
+    let v1 = Router::new()
+        .route("/stats", get(stats))
+        .route("/console", get(console_lines).post(console_run))
+        .route("/servers", get(servers))
+        .route("/servers/start", post(server_start))
+        .route("/servers/stopAll", post(server_stop_all))
+        .route("/servers/{name}", get(server_info))
+        .route("/servers/{name}/logs", get(server_logs))
+        .route("/servers/{name}/stop", post(server_stop))
+        .route("/servers/{name}/save", post(server_save))
+        .route("/servers/{name}/execute", post(server_execute))
+        .route("/players", get(players))
+        .route("/players/{name}", get(player_info))
+        .route("/players/{name}/kick", post(player_kick))
+        .route("/players/{name}/text", post(player_text))
+        .route("/players/{name}/transfer", post(player_transfer))
+        .route("/templates", get(templates).post(template_create))
+        .route("/templates/{name}", get(template_info).patch(template_edit).delete(template_remove))
+        .route("/groups", get(groups).post(group_create))
+        .route("/groups/{name}", get(group_info).delete(group_remove))
+        .route("/groups/{name}/templates", post(group_add).delete(group_del))
+        .route("/maintenance", get(maint_list).post(maint_add).delete(maint_del))
+        .route("/notifications", get(notif_list).post(notif_add).delete(notif_del))
+        .route("/modules", get(modules).post(module_set))
+        .layer(middleware::from_fn_with_state(shared.clone(), auth));
+    Router::new()
+        .route("/", get(|| async { Html(include_str!("panel.html")) }))
+        .route("/health", get(|| async { Json(json!({ "status": "ok" })) }))
+        .nest("/v1", v1)
+        .with_state(shared)
+}
+
+async fn auth(State(s): State<Shared>, headers: HeaderMap, req: Request, next: Next) -> Response {
+    let key = lock(&s).cfg.http_server.auth_key.clone();
+    if headers.get("auth-key").and_then(|v| v.to_str().ok()) == Some(key.as_str()) { next.run(req).await } else { StatusCode::FORBIDDEN.into_response() }
+}
+
+async fn stats(State(s): State<Shared>) -> Json<Value> { Json(lock(&s).stats_json()) }
+
+async fn console_lines(State(s): State<Shared>, Query(q): Query<HashMap<String, u64>>) -> Json<Value> {
+    let c = lock(&s);
+    let since = q.get("since").copied().unwrap_or(0);
+    let lines: Vec<&String> = c.log_lines.iter().filter(|(i, _)| *i > since).map(|(_, l)| l).collect();
+    Json(json!({ "lines": lines, "next": c.log_seq }))
+}
+
+async fn console_run(State(s): State<Shared>, Json(b): Json<Value>) -> Json<Value> {
+    let mut c = lock(&s);
+    let line = field(&b, "command").to_string();
+    c.info(format!("> {line}"));
+    let out = console::run(&mut c, &line);
+    for l in &out { c.info(l); }
+    Json(json!({ "output": out }))
+}
+
+async fn servers(State(s): State<Shared>) -> Json<Value> {
+    let c = lock(&s);
+    Json(Value::Array(c.servers.values().map(|x| c.server_json(x)).collect()))
+}
+
+async fn server_info(State(s): State<Shared>, Path(name): Path<String>) -> Res {
+    let c = lock(&s);
+    let n = c.find_server(&name).ok_or(not_found("server"))?;
+    Ok(Json(c.server_json(&c.servers[&n])))
+}
+
+async fn server_logs(State(s): State<Shared>, Path(name): Path<String>, Query(q): Query<HashMap<String, usize>>) -> Res {
+    let path = {
+        let c = lock(&s);
+        let n = c.find_server(&name).ok_or(not_found("server"))?;
+        c.servers[&n].log_path()
+    };
+    Ok(Json(json!({ "logs": files::tail(&path, q.get("lines").copied().unwrap_or(200)) })))
+}
+
+async fn server_start(State(s): State<Shared>, Json(b): Json<Value>) -> Res {
+    let mut c = lock(&s);
+    let t = field(&b, "template").to_string();
+    if !c.templates.contains_key(&t) { return Err(not_found("template")); }
+    let started = c.start_servers(&t, b["count"].as_u64().unwrap_or(1).max(1) as usize);
+    if started.is_empty() { return Err(err(StatusCode::CONFLICT, "max servers reached or no free port")); }
+    Ok(Json(json!({ "servers": started })))
+}
+
+async fn server_stop(State(s): State<Shared>, Path(name): Path<String>, body: Option<Json<Value>>) -> Res {
+    let force = body.is_some_and(|Json(b)| b["force"].as_bool().unwrap_or(false));
+    let stopped = lock(&s).stop(&name, force);
+    if stopped.is_empty() { return Err(not_found("server")); }
+    Ok(Json(json!({ "servers": stopped })))
+}
+
+async fn server_stop_all(State(s): State<Shared>, body: Option<Json<Value>>) -> Json<Value> {
+    let force = body.is_some_and(|Json(b)| b["force"].as_bool().unwrap_or(false));
+    Json(json!({ "servers": lock(&s).stop_all(force) }))
+}
+
+async fn server_save(State(s): State<Shared>, Path(name): Path<String>) -> Res {
+    if lock(&s).save_server(&name, None) { ok() } else { Err(not_found("server")) }
+}
+
+async fn server_execute(State(s): State<Shared>, Path(name): Path<String>, Json(b): Json<Value>) -> Res {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    if !lock(&s).execute(&name, field(&b, "command"), Pending::Http(tx)) { return Err(err(StatusCode::NOT_FOUND, "server not found or not connected")); }
+    match tokio::time::timeout(Duration::from_secs(6), rx).await {
+        Ok(Ok(v)) if v.get("error").is_none() => Ok(Json(v)),
+        _ => Err(err(StatusCode::GATEWAY_TIMEOUT, "Request timeout")),
+    }
+}
+
+async fn players(State(s): State<Shared>) -> Json<Value> { Json(json!(lock(&s).players.values().collect::<Vec<_>>())) }
+
+async fn player_info(State(s): State<Shared>, Path(name): Path<String>) -> Res {
+    let c = lock(&s);
+    let p = c.find_player(&name).ok_or(not_found("player"))?;
+    Ok(Json(json!(c.players[&p])))
+}
+
+async fn player_kick(State(s): State<Shared>, Path(name): Path<String>, body: Option<Json<Value>>) -> Res {
+    let c = lock(&s);
+    let p = c.find_player(&name).ok_or(not_found("player"))?;
+    let reason = body.map(|Json(b)| field(&b, "reason").to_string()).unwrap_or_default();
+    c.kick(&p, &reason, "");
+    ok()
+}
+
+async fn player_text(State(s): State<Shared>, Path(name): Path<String>, Json(b): Json<Value>) -> Res {
+    let c = lock(&s);
+    let p = c.find_player(&name).ok_or(not_found("player"))?;
+    let kind = b["type"].as_str().unwrap_or("MESSAGE").to_uppercase();
+    c.send_text(&p, field(&b, "text"), &kind);
+    ok()
+}
+
+async fn player_transfer(State(s): State<Shared>, Path(name): Path<String>, Json(b): Json<Value>) -> Res {
+    let c = lock(&s);
+    let p = c.find_player(&name).ok_or(not_found("player"))?;
+    let target = c.find_server(field(&b, "server")).ok_or(not_found("server"))?;
+    c.transfer(&p, &target);
+    ok()
+}
+
+async fn templates(State(s): State<Shared>) -> Json<Value> {
+    let c = lock(&s);
+    Json(Value::Array(c.templates.values().map(|t| c.template_json(t)).collect()))
+}
+
+async fn template_info(State(s): State<Shared>, Path(name): Path<String>) -> Res {
+    let c = lock(&s);
+    let t = c.templates.get(&name).ok_or(not_found("template"))?;
+    Ok(Json(c.template_json(t)))
+}
+
+async fn template_create(State(s): State<Shared>, Json(b): Json<Value>) -> Res {
+    let mut t: Template = serde_json::from_value(b.clone()).map_err(|e| err(StatusCode::BAD_REQUEST, e.to_string()))?;
+    t.template_type = t.kind().to_string();
+    if t.kind() == "proxy" && b.get("maxServerCount").is_none() { t.max_server_count = 1; t.start_new_percentage = 0.0; }
+    done(lock(&s).create_template(t))
+}
+
+async fn template_edit(State(s): State<Shared>, Path(name): Path<String>, Json(b): Json<Value>) -> Res {
+    let changes: Vec<(String, Value)> = b.as_object().map(|m| m.iter().filter(|(k, _)| Template::EDITABLE.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect()).unwrap_or_default();
+    done(lock(&s).edit_template(&name, &changes))
+}
+
+async fn template_remove(State(s): State<Shared>, Path(name): Path<String>) -> Res { done(lock(&s).remove_template(&name)) }
+
+async fn groups(State(s): State<Shared>) -> Json<Value> { Json(json!(lock(&s).groups.values().collect::<Vec<_>>())) }
+
+async fn group_info(State(s): State<Shared>, Path(name): Path<String>) -> Res {
+    lock(&s).groups.get(&name).map(|g| Json(json!(g))).ok_or(not_found("group"))
+}
+
+async fn group_create(State(s): State<Shared>, Json(b): Json<Value>) -> Res { done(lock(&s).create_group(field(&b, "name"), names(&b))) }
+async fn group_remove(State(s): State<Shared>, Path(name): Path<String>) -> Res { done(lock(&s).remove_group(&name)) }
+async fn group_add(State(s): State<Shared>, Path(name): Path<String>, Json(b): Json<Value>) -> Res { done(lock(&s).group_templates(&name, &names(&b), true)) }
+async fn group_del(State(s): State<Shared>, Path(name): Path<String>, Json(b): Json<Value>) -> Res { done(lock(&s).group_templates(&name, &names(&b), false)) }
+
+async fn maint_list(State(s): State<Shared>) -> Json<Value> { Json(json!(lock(&s).maintenance)) }
+async fn maint_add(State(s): State<Shared>, Json(b): Json<Value>) -> Res { lock(&s).set_maintenance(field(&b, "player"), true); ok() }
+async fn maint_del(State(s): State<Shared>, Json(b): Json<Value>) -> Res { lock(&s).set_maintenance(field(&b, "player"), false); ok() }
+async fn notif_list(State(s): State<Shared>) -> Json<Value> { Json(json!(lock(&s).notify_list)) }
+async fn notif_add(State(s): State<Shared>, Json(b): Json<Value>) -> Res { lock(&s).set_notifications(field(&b, "player"), true); ok() }
+async fn notif_del(State(s): State<Shared>, Json(b): Json<Value>) -> Res { lock(&s).set_notifications(field(&b, "player"), false); ok() }
+async fn modules(State(s): State<Shared>) -> Json<Value> { Json(json!(lock(&s).modules)) }
+
+async fn module_set(State(s): State<Shared>, Json(b): Json<Value>) -> Res {
+    let mut c = lock(&s);
+    let m = field(&b, "module").to_string();
+    if !c.modules.contains_key(&m) { return Err(not_found("module")); }
+    c.modules.insert(m, b["enabled"].as_bool().unwrap_or(false));
+    c.save_lists();
+    c.sync_lists();
+    ok()
+}

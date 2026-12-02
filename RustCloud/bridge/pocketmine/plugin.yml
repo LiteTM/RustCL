@@ -1,0 +1,22 @@
+name: RustBridge
+main: rustcl\bridge\RustBridge
+version: 1.1.0
+api: 5.0.0
+author: RustCL
+description: Connects this server to RustCL.
+permissions:
+  rustbridge.command:
+    default: op
+    description: Use /cloud and its control panel
+  rustbridge.notify:
+    default: op
+    description: Use /cloudnotify and receive cloud notifications
+  rustbridge.sign:
+    default: op
+    description: Create and break [RustCloud] signs
+  rustbridge.hub:
+    default: true
+    description: Use /hub and /lobby
+  rustbridge.maintenance.bypass:
+    default: op
+    description: Join while the template is in maintenance

@@ -1,0 +1,21 @@
+# RustBridge settings. RustCL servers start fresh from their template, so to change this for every server put a
+# copy at templates/global/server/plugin_data/RustBridge/config.yml (or in one template's folder).
+
+sign:
+  # How often signs update and move to their next frame, in ticks (20 ticks = 1 second).
+  update-ticks: 20
+  # Glowing text is much easier to read from a distance and in the dark.
+  glowing: true
+  # Each state is a list of frames; a sign shows the next frame on every update. Every frame has 4 lines.
+  # Placeholders: {server} {template} {players} {max} {status}
+  layout:
+    online:
+      - ["§6§l[RustCloud]", "§0§l{server}", "§0{players}§8/§0{max} §8online", "§2§lClick to join"]
+    full:
+      - ["§6§l[RustCloud]", "§0§l{server}", "§0{players}§8/§0{max} §8online", "§4§lFull"]
+    maintenance:
+      - ["§6§l[RustCloud]", "§0§l{template}", "", "§4§lMaintenance"]
+    searching:
+      - ["§6§l[RustCloud]", "§0§l{template}", "§8Searching", "§8."]
+      - ["§6§l[RustCloud]", "§0§l{template}", "§8Searching", "§8. ."]
+      - ["§6§l[RustCloud]", "§0§l{template}", "§8Searching", "§8. . ."]

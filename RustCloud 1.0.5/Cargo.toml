@@ -1,0 +1,6 @@
+[workspace]
+resolver = "2"
+members = ["RustCL 1.0.5"]
+
+[profile.release]
+strip = true

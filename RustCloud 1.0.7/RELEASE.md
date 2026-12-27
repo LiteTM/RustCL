@@ -23,6 +23,8 @@ and get OP.
 
 ## What's new
 
+- **PocketMine 5.53.0.** The bundled Axolotl-PM goes from 5.51.2 to 5.53.0, for Minecraft Bedrock 1.26.70
+  (protocol 2259, was 1.26.60).
 - **Player management.** Click a player on the web panel's **Players** page, or type any name into the new
   **Manage** box, also of someone offline. The player window can:
   - message, warn, transfer and kick
@@ -60,3 +62,6 @@ files in `storage/inGame/` (`bans.json`, `warnings.json`).
 ## Upgrading from 1.0.6
 
 Start RustCL 1.0.6 and answer `yes` when it offers 1.0.7, or stop it with `exit` and replace the file.
+
+RustCL keeps a `PocketMine-MP.phar` that is already installed. To get PocketMine 5.53.0 on an existing cloud, run
+`update` in the console, then restart the servers. (`update` also downloads WaterdogPE again on the next proxy start.)

@@ -14,8 +14,8 @@
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-ff8700)](#build)
 [![PocketMine-MP](https://img.shields.io/badge/PocketMine--MP-5-ff8700)](https://github.com/pmmp/PocketMine-MP)
 [![WaterdogPE](https://img.shields.io/badge/WaterdogPE-proxy-ff8700)](https://github.com/WaterdogPE/WaterdogPE)
-[![Bridge](https://img.shields.io/badge/RustBridge-built--in-3fb950)](bridge/)
-[![Version](https://img.shields.io/badge/version-1.0.6-555)](rustcl/Cargo.toml)
+[![Bridge](https://img.shields.io/badge/RustBridge-built--in-3fb950)](RustCloud%201.0.11/bridge/)
+[![Version](https://img.shields.io/badge/version-1.0.11-555)](RustCloud%201.0.11/RustCL%201.0.11/Cargo.toml)
 
 </div>
 
@@ -26,10 +26,12 @@ itself. Servers connect to it through **RustBridge**, its own plugin for PocketM
 needs no download.
 
 - **Terminal app** (`rustcl`): orange console, every v4 command
-- **Web panel** at `http://127.0.0.1:8000`: dashboard, servers with live logs and console, templates with a file and plugin data editor, starter kits, players, groups, maintenance list, managers, modules
+- **Web panel** at `http://127.0.0.1:8000`: dashboard, servers with live logs and console, templates with a file and plugin data editor and cloning, an icon picker for the RustNav menu, starter kits, player management (ban, warn, OP, kick and more), groups, maintenance list, managers, modules
 - **HTTP API** at `/v1/...` with the `auth-key` header (v4 routes)
 
 ## Build
+
+Run this in the folder of the newest version, `RustCloud 1.0.11`:
 
 ```
 cargo build --release
@@ -67,7 +69,15 @@ keeps running after you log out. To reach the web panel from your PC, answer `ye
 ```
 template create Proxy proxy
 template create Lobby server lobby
+template clone Lobby Lobby2
 ```
+
+`template clone <from> <to>` copies a template's folder (plugins, worlds, packs, settings files, plugin data) and its
+settings into a new template, also from the web panel (the copy icon on a template). Log archives are not copied.
+
+Without a proxy, PocketMine servers check Xbox logins (`xbox-auth=on`), so nobody can join under someone else's
+name. With a proxy they don't need to, because WaterdogPE checks logins (`online_mode: true`). A template that sets
+`xbox-auth` in its own `server.properties` keeps its value; RustCL warns when one turns it off without a proxy.
 
 ### Starter kits
 
@@ -76,7 +86,7 @@ first-start questions, in the web panel (Templates page, **Starter kit**) or in 
 
 | Kit | Command | Templates | Plugins |
 |---|---|---|---|
-| Practice network | `kit practice` | `Practice` (lobby, up to 3 servers), group `PracticeNetwork` | [RustCore](RustCore/README.md): FFA, duels, cosmetics |
+| Practice network | `kit practice` | `Practice` (lobby, up to 3 servers), group `PracticeNetwork` | [RustCore](https://github.com/LiteTM/RustCore): FFA, duels, cosmetics |
 | Hub + Survival | `kit survival` | `Hub` (lobby, up to 2 servers) and `Survival` (static, keeps its world), group `SurvivalNetwork` | RustNav navigator compass on `Hub`; `Survival` runs only RustBridge |
 
 Templates that already exist are kept as they are, so running a kit twice changes nothing. Kits don't add a
@@ -107,9 +117,9 @@ WaterdogPE needs Java 17 or newer installed.
 | `[RustCloud]` server signs (always on) | yes | |
 | Moves players between servers without a proxy (`transfer-address`) | yes | |
 | Sets FULL, `setInGame()` / `transfer()` / `lobbyServer()` API | yes | |
-| Plugin API (servers, players, actions, cloud control, cross-server messages, events) through the [RustAPI virion](RustAPI/README.md) | yes | |
+| Plugin API (servers, players, actions, cloud control, cross-server messages, events) through the [RustAPI virion](https://github.com/LiteTM/RustAPI) | yes | |
 
-Source is in [`bridge/`](bridge/); `bridge/build.sh <Waterdog.jar> [php]` rebuilds all three into `rustcl/bundled/`.
+Source is in [`bridge/`](RustCloud%201.0.11/bridge/); `bridge/build.sh <Waterdog.jar> [php]` rebuilds all three into `rustcl/bundled/`.
 
 ### Windows notes
 
@@ -118,6 +128,8 @@ world that's in use keeps its previous template copy. Stop the server, or use a 
 
 ## What it does
 
+- Has a web panel with a page per server (restart, stop, kill, live console, graphs) and per template, in dark and light mode.
+- Restarts servers with `server restart <server|template|group|all>`.
 - Starts the template's minimum number of servers, and starts one more when the newest server reaches `startNewPercentage` full.
 - Restarts crashed and timed-out servers. It reads PocketMine crash dumps, writes a report to `storage/crashes/servers/`, and can post to a Discord webhook.
 - Registers servers with WaterdogPE on its own. Players who join a sub-server directly are kicked while a proxy runs.
@@ -128,7 +140,7 @@ world that's in use keeps its previous template copy. Stop the server, or use a 
 ## Managers
 
 Managers are made OP on every PocketMine server each time they join, also on a template in maintenance. Add and
-remove them in the web panel (Groups page, **Managers**) or in the console:
+remove them in the web panel (Network page, **Managers**, or **Make OP** in a player's window) or in the console:
 
 ```
 manager add Steve
@@ -138,6 +150,41 @@ manager list
 
 Names match without case. Removing a manager takes their OP away on the servers that are running. The list is
 saved in `storage/inGame/managers.json`.
+
+## Player management
+
+Open **Players** in the web panel and click a player, or type any name (also of someone offline) into the
+**Manage** box. The player window has:
+
+| Group | Actions |
+|---|---|
+| Talk | Message (chat, popup, tip, title, action bar, toast), Warn |
+| Move | Transfer to another server, Kick |
+| Punish and rights | Ban or Unban, Make OP or Remove OP |
+| On their server | Gamemode survival / creative / adventure / spectator, Clear inventory, Clear effects, Kill |
+| Warnings | Every warning with who gave it and when, Clear warnings |
+
+- **Bans** cover the whole network and work for offline players. Pick a length (30 minutes up to 30 days) or
+  permanent. A banned player who joins is kicked with the reason and the end date; an online player is kicked at
+  once. The Players page lists every ban with an **Unban** button.
+- **Warnings** show a title and a chat message to an online player and are kept for offline ones.
+- **OP** is network-wide: it makes the player a manager (see above), so they get OP on every server each time they
+  join.
+- The "On their server" actions run on the server the player is on, so they need the player online.
+
+The same from the console:
+
+```
+player ban Steve 7d hacking      # 30m, 12h, 7d, 2w or perm; no length means permanent
+player unban Steve
+player bans
+player warn Steve spamming chat
+player warnings Steve [clear]
+player op Steve                  # same as manager add
+player deop Steve
+```
+
+Bans are saved in `storage/inGame/bans.json` and warnings in `storage/inGame/warnings.json`.
 
 ## Plugins, resource packs and worlds per template
 
@@ -158,13 +205,18 @@ from `templates/global/<server|proxy>/`, the server group, then the template, so
 - Files in `templates/global/server/plugins/` (RustBridge) and `resource_packs/` go to every server.
 
 PocketMine templates also get a `worlds/` folder. Copy a world folder (the one with `level.dat`) into
-`templates/Lobby/worlds/` and RustBridge loads it on every Lobby server when it starts. To spawn players in it, put
-`level-name=<world>` in `templates/Lobby/server.properties`. Worlds start from the template copy each time, so save
-changes back with `server save <server>` or `/cloud save`. Static servers keep their own worlds.
+`templates/Lobby/worlds/` and RustBridge loads it on every Lobby server when it starts. Worlds start from the template
+copy each time, so save changes back with `server save <server>` or `/cloud save`. Static servers keep their own worlds
+and get the template's worlds they don't have yet.
+
+Players spawn in the template's only world. With several worlds, pick one with **Spawn players here** on the
+template's **Worlds** tab or `template edit <name> spawnWorld <world>`; `world` is a generated world. A pick wins over
+`level-name` in the template's `server.properties`. A static server that already plays in its own generated world stays
+there until you pick or upload one. Players who were on a static server before come back where they left.
 
 ## Template editor
 
-The **Files** button on a template in the web panel opens its editor:
+Open a template in the web panel. Its tabs are the editor:
 
 - **Plugins**, **Resource packs** and **Worlds**: upload with **Upload** (several files at once) and delete with the
   bin icon. A world is uploaded as a `.zip` of its folder (the one with `level.dat`); RustCL unpacks it into
@@ -182,6 +234,28 @@ the panel. RustCL never overwrites files you edited. Static servers keep their o
 plugin data file that is newer than theirs when they start.
 
 Changes apply when a server of the template starts next. Uploads can be up to 1 GB.
+
+## Navigator icons and titles
+
+**Navigator** in the web panel shows the buttons of the [RustNav](https://github.com/LiteTM/RustNav) menu, one per
+PocketMine template. Click a button and pick its icon from the game's own textures: search by name, or browse Items,
+Blocks, Interface and Other. A texture path of your resource pack or an `https://` link works too. Players see the new
+icon the next time they open the menu, without a restart. **Use default** goes back to the icon in RustNav's
+`config.yml`.
+
+RustNav 1.0.5 or newer is needed (1.0.4 shows no titles, 1.0.3 shows picked icons on game modes only). When a template has an older one, the page offers the update; servers use it after a
+restart. In the console: `template edit <name> icon <path|link|default>`.
+
+Under **Inside a game mode** you set the icon of the server buttons and of the Back button, the same for every game
+mode. In the console: `navigator <server|back> <path|link|default>`. They are kept in `storage/inGame/navigator.json`.
+
+Under **Titles** you set the name and color of the menu's two titles: the main menu, and the list of servers in a game
+mode, where `{mode}` stands for its name. They start as "Template Selector" and "Server Selector". For several colors in one title, type the game's codes into the name, such as
+`Rust§fCL`. In the console: `navigator <title|modeTitle> <text|default>`, with `&6` for `§6`.
+
+RustCL holds only the names of the textures. Each picture is downloaded from
+[Mojang's bedrock-samples](https://github.com/Mojang/bedrock-samples) the first time the panel shows it and kept in
+`storage/textures/`, so the computer that runs RustCL needs internet for pictures it has not shown yet.
 
 ## Updates
 
@@ -203,7 +277,8 @@ off.
 | `templates/<name>/worlds/` | Worlds for that template's PocketMine servers, loaded on start |
 | `templates/<name>/resource_packs/` | Resource packs (`.zip`, `.mcpack` or a folder) for that template's PocketMine servers |
 | `templates/global/server/`, `templates/global/proxy/` | Copied into every server first (default `server.properties` / `config.yml`, RustBridge) |
-| `storage/inGame/` | Maintenance list, managers, notifications, modules, signs |
+| `storage/textures/` | Game textures the icon picker has shown; safe to delete |
+| `storage/inGame/` | Maintenance list, managers, bans, warnings, notifications, modules, signs |
 
 ## Moving from PocketCloud v4
 

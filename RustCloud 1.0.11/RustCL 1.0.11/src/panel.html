@@ -1,0 +1,1416 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RustCL</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23f97316'/%3E%3Cpath d='M10 23V9h7a4.5 4.5 0 0 1 1.2 8.8L22 23h-3.6l-3.3-5H13.4v5zm3.4-8h3.4a1.5 1.5 0 0 0 0-3h-3.4z' fill='%23fff'/%3E%3C/svg%3E">
+<script>
+{ // before the first paint, so the page never flashes in the wrong colors
+  let theme = null;
+  try { theme = localStorage.getItem("rustcl_theme"); } catch {}
+  document.documentElement.dataset.theme = theme === "light" || theme === "dark" ? theme : matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+}
+</script>
+<style>
+:root {
+  --bg: #0c0c0e; --surface: #151518; --surface-2: #1e1e22; --border: #2a2a30; --border-strong: #42424b;
+  --text: #f1f1f4; --muted: #a0a0ab; --top: #000;
+  --accent: #f97316; --accent-hover: #fb8a3c; --accent-text: #fb923c; --on-accent: #160800; --accent-soft: rgba(249, 115, 22, .14);
+  --green: #4ade80; --yellow: #facc15; --red: #f87171; --red-soft: rgba(248, 113, 113, .12); --off: #63636e;
+  --term: #08080a; --tile: #47474f; --shadow: 0 12px 40px rgba(0, 0, 0, .5);
+  --radius: 10px; --ease: cubic-bezier(.2, .8, .2, 1);
+  --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --bg: #f6f5f4; --surface: #fff; --surface-2: #f1efed; --border: #e2dfdc; --border-strong: #b9b3ad;
+  --text: #1d1a17; --muted: #6a635c; --top: #fff;
+  --accent: #d9540a; --accent-hover: #bf4906; --accent-text: #b84705; --on-accent: #fff; --accent-soft: rgba(234, 88, 12, .11);
+  --green: #15803d; --yellow: #a16207; --red: #c81e1e; --red-soft: rgba(200, 30, 30, .08); --off: #a8a29e;
+  --term: #fff; --tile: #8b8782; --shadow: 0 12px 40px rgba(60, 40, 20, .18);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html { scrollbar-gutter: stable; background: var(--bg); scrollbar-color: var(--off) transparent; }
+.terminal, .editor, .tabs { scrollbar-width: thin; scrollbar-color: var(--off) transparent; }
+body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 15px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font: inherit; color: inherit; }
+a { color: inherit; text-decoration: none; }
+h1, h2, h3, p { margin: 0; }
+svg { width: 18px; height: 18px; flex: none; }
+.hidden { display: none !important; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Sign in */
+.login { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.login-card { width: 100%; max-width: 380px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 32px; }
+.login-card .logo { width: 44px; height: 44px; }
+.login-card h1 { margin: 18px 0 4px; font-size: 22px; }
+.login-card p { margin-bottom: 20px; color: var(--muted); }
+.login-card .btn { width: 100%; margin-top: 12px; }
+.error-text { color: var(--red); font-size: 14px; min-height: 21px; margin-top: 10px; }
+
+/* Top bar */
+.top { position: sticky; top: 0; z-index: 10; background: var(--top); border-bottom: 1px solid var(--border); }
+.top-in { max-width: 1240px; margin: 0 auto; padding: 0 24px; height: 60px; display: flex; align-items: center; gap: 28px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; white-space: nowrap; }
+.logo { width: 30px; height: 30px; }
+.nav { display: flex; gap: 2px; height: 100%; }
+.nav a { display: flex; align-items: center; gap: 8px; padding: 0 14px; color: var(--muted); font-weight: 500; box-shadow: inset 0 -2px transparent; transition: color .15s, box-shadow .15s; }
+.nav a:hover { color: var(--text); }
+.nav a.active { color: var(--accent-text); box-shadow: inset 0 -2px var(--accent); }
+.top-right { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.offline-bar { background: var(--red); color: #fff; text-align: center; padding: 8px 16px; font-weight: 600; font-size: 14px; }
+:root[data-theme="dark"] .offline-bar { color: #200; }
+
+/* Page */
+.content { max-width: 1240px; margin: 0 auto; padding: 28px 24px 64px; }
+.page-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
+.page-head h1 { font-size: 24px; line-height: 1.25; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.page-head .sub { color: var(--muted); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+.back { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; margin-bottom: 10px; }
+.back:hover { color: var(--accent-text); }
+.back svg { width: 15px; height: 15px; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 22px; overflow: auto hidden; }
+.tabs a { padding: 10px 14px; color: var(--muted); font-weight: 500; white-space: nowrap; box-shadow: inset 0 -2px transparent; }
+.tabs a:hover { color: var(--text); }
+.tabs a.active { color: var(--accent-text); box-shadow: inset 0 -2px var(--accent); }
+.tabs a:focus-visible { outline-offset: -3px; }
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; flex-wrap: wrap; min-height: 40px; }
+.section-head h2 { font-size: 17px; }
+.gap { margin-top: 32px; }
+
+/* Network summary */
+.summary { display: flex; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 20px; }
+.summary div { flex: 1 1 130px; padding: 14px 20px; }
+.summary span { display: block; color: var(--muted); font-size: 13px; }
+.summary b { font-size: 21px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.summary small { color: var(--muted); font-size: 13px; font-weight: 400; }
+
+/* Server rows */
+.group { margin-top: 26px; }
+.group-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+.group-head h2 { font-size: 16px; }
+.group-head h2 a:hover { color: var(--accent-text); }
+.group-head .count { color: var(--muted); font-size: 14px; }
+.group-head .btn { margin-left: auto; }
+.rows { display: grid; gap: 8px; }
+.srv { display: grid; grid-template-columns: minmax(180px, 1.5fr) minmax(130px, 1fr) repeat(3, 92px) 18px; align-items: center; gap: 18px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 18px; transition: border-color .15s, background .15s; }
+.srv:hover { border-color: var(--accent); }
+.srv-name { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.srv-icon { width: 38px; height: 38px; border-radius: 9px; background: var(--surface-2); color: var(--muted); display: grid; place-items: center; flex: none; }
+.srv.online .srv-icon { background: var(--accent-soft); color: var(--accent-text); }
+.srv-name b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.metric span { display: block; font-size: 12px; color: var(--muted); }
+.metric b { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.srv > svg { color: var(--muted); }
+.srv-none { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border: 1px dashed var(--border); border-radius: var(--radius); color: var(--muted); }
+
+/* Status */
+.pill { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
+.pill.online { color: var(--green); }
+.pill.pending { color: var(--yellow); }
+.pill.pending .dot { animation: pulse 1.2s ease-in-out infinite; }
+.pill.offline { color: var(--muted); }
+.tag { font-size: 12px; font-weight: 500; color: var(--muted); background: var(--surface-2); border-radius: 5px; padding: 2px 8px; }
+.tag.accent { color: var(--accent-text); background: var(--accent-soft); }
+.tag.red { color: var(--red); background: var(--red-soft); }
+
+/* Buttons */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 16px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); cursor: pointer; font-size: 14px; font-weight: 600; white-space: nowrap; transition: background .15s, border-color .15s, color .15s; }
+.btn:hover { background: var(--surface-2); border-color: var(--border-strong); }
+.btn svg { width: 16px; height: 16px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn.danger { color: var(--red); }
+.btn.danger:hover { background: var(--red-soft); border-color: var(--red); }
+.btn.small { min-height: 34px; padding: 5px 12px; }
+.btn.icon { width: 40px; padding: 0; }
+.btn.ghost { background: none; border-color: transparent; color: var(--muted); }
+.btn.ghost:hover { background: var(--surface-2); color: var(--text); }
+.btn.ghost.danger:hover { background: var(--red-soft); color: var(--red); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn-row { display: inline-flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+/* Forms */
+.input { width: 100%; min-height: 40px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--bg); }
+:root[data-theme="light"] .input { background: #fff; }
+.input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+.input::placeholder { color: var(--muted); opacity: 1; }
+.search { width: 220px; }
+.inline-form { display: flex; gap: 8px; }
+.table-wrap .inline-form { padding: 14px 16px; border-bottom: 1px solid var(--border); }
+.field { margin-bottom: 16px; }
+.field > label { display: block; font-size: 14px; font-weight: 500; margin-bottom: 6px; }
+.field.check { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.field.check > label:first-child { margin: 0; }
+.field small, .setting small { display: block; color: var(--muted); font-size: 13px; font-weight: 400; margin-top: 2px; }
+.checks { display: flex; flex-wrap: wrap; gap: 8px; }
+.checks label { display: inline-flex; gap: 8px; align-items: center; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
+input[type=checkbox] { accent-color: var(--accent); }
+.switch { position: relative; width: 42px; height: 24px; flex: none; display: inline-block; }
+.switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
+.switch span { position: absolute; inset: 0; border-radius: 99px; background: var(--off); transition: background .2s; }
+.switch span::after { content: ""; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px; border-radius: 50%; background: #fff; transition: transform .2s var(--ease); }
+.switch input:checked + span { background: var(--accent); }
+.switch input:checked + span::after { transform: translateX(18px); }
+.switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.settings { max-width: 720px; }
+.setting { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 14px 18px; border-bottom: 1px solid var(--border); font-weight: 500; }
+.setting:last-child { border-bottom: 0; }
+.setting .input { width: 110px; flex: none; }
+.editor { min-height: 460px; resize: vertical; font-family: var(--mono); font-size: 13px; line-height: 1.6; tab-size: 4; white-space: pre; overflow: auto; }
+
+/* Lists and cards */
+.table-wrap, .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.card { padding: 18px; }
+.empty { padding: 32px 16px; text-align: center; color: var(--muted); }
+.list-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.list-row:last-child { border-bottom: 0; }
+.list-row small { color: var(--muted); font-size: 13px; }
+.list-row > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.list-row .file { display: inline-flex; align-items: center; gap: 10px; }
+.list-row .file svg { color: var(--muted); }
+.link { background: none; border: 0; padding: 0; cursor: pointer; font-weight: 600; text-align: left; color: var(--text); overflow-wrap: anywhere; }
+.link:hover, .link.active { color: var(--accent-text); }
+.hint { margin-top: 10px; font-size: 13px; color: var(--muted); max-width: 75ch; }
+.split { display: grid; gap: 32px 24px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); align-items: start; }
+.templates { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
+.tpl-top { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.tpl-top h2 { font-size: 18px; margin-bottom: 6px; }
+.tpl-top h2 a:hover { color: var(--accent-text); }
+.tpl-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+.tpl-line { color: var(--muted); font-size: 14px; margin: 16px 0; }
+.tpl-line b { color: var(--text); }
+.tpl-foot { display: flex; gap: 8px; }
+.tpl-foot .btn:nth-child(-n+2) { flex: 1; }
+
+/* Server page */
+.server-grid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 18px; align-items: start; }
+.terminal-box { background: var(--term); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; position: relative; }
+.terminal { height: calc(100vh - 340px); min-height: 380px; overflow: auto; padding: 14px 16px; font: 13px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.terminal.tall { height: calc(100vh - 230px); }
+.terminal .l-warn { color: var(--yellow); }
+.terminal .l-error { color: var(--red); }
+.terminal .l-success { color: var(--green); }
+.terminal .l-debug { color: var(--muted); }
+.terminal .l-cmd { color: var(--accent-text); font-weight: 600; }
+.to-end { position: absolute; right: 18px; bottom: 62px; }
+.prompt { display: flex; align-items: center; border-top: 1px solid var(--border); padding-left: 16px; }
+.prompt::before { content: "›"; color: var(--accent-text); font: 700 18px/1 var(--mono); }
+.prompt input { flex: 1; min-width: 0; border: 0; background: none; outline: none; padding: 13px 12px; font: 13px var(--mono); }
+.prompt:focus-within { box-shadow: inset 0 2px var(--accent); }
+.prompt .btn { margin-right: 6px; }
+.side { display: grid; gap: 10px; }
+.side .card { padding: 14px 16px; }
+.info-row { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; font-size: 14px; }
+.info-row span { color: var(--muted); }
+.info-row b { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.chart-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; color: var(--muted); }
+.chart-head b { color: var(--text); font-size: 17px; font-variant-numeric: tabular-nums; }
+.chart { width: 100%; height: 54px; display: block; margin-top: 8px; }
+.chart .line { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.chart .area { fill: var(--accent-soft); }
+
+.link.inline { display: inline; width: auto; padding: 0; color: var(--accent-text); text-decoration: underline; }
+
+/* Navigator icons */
+.slot { --slot: 56px; width: var(--slot); height: var(--slot); flex: none; display: grid; place-items: center; background: var(--tile); border-radius: 8px; overflow: hidden; color: #fff; }
+.slot img { width: 72%; height: 72%; object-fit: contain; image-rendering: pixelated; }
+.slot.broken img { display: none; }
+.slot.broken::after { content: "?"; font-weight: 700; opacity: .7; }
+.nav-menu { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }
+.nav-item { display: flex; align-items: center; gap: 16px; width: 100%; padding: 14px 16px; text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; transition: border-color .15s; }
+.nav-item:hover { border-color: var(--accent); }
+.nav-item > span:nth-child(2) { flex: 1; min-width: 0; }
+.nav-item b { display: block; font-size: 16px; overflow-wrap: anywhere; }
+.nav-item small { display: block; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.nav-item .change { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 600; color: var(--accent-text); white-space: nowrap; }
+.nav-item .change svg { width: 15px; height: 15px; }
+.nav-item.title > span:first-child { flex: 1; min-width: 0; }
+.nav-item.title > .change { flex: none; }
+.mc { display: inline-block; max-width: 100%; padding: 6px 14px; border-radius: 6px; background: #313131; color: #fff; font-weight: 600; overflow-wrap: anywhere; }
+.nav-item .mc { margin-top: 8px; }
+.modal > .mc { display: block; margin-bottom: 18px; padding: 14px; text-align: center; font-size: 18px; }
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 6px; }
+.swatch { height: 40px; border: 1px solid var(--border-strong); border-radius: 8px; cursor: pointer; }
+.swatch[aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.notice { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; padding: 14px 16px; margin-bottom: 18px; border-radius: var(--radius); background: var(--accent-soft); }
+.notice p { flex: 1 1 260px; }
+.modal.picker { max-width: 860px; height: min(780px, calc(100vh - 40px)); height: min(780px, calc(100dvh - 40px)); display: flex; flex-direction: column; }
+.picker-now { display: flex; gap: 16px; align-items: center; margin-bottom: 16px; }
+.picker-now .slot { --slot: 72px; }
+.picker-now > div { flex: 1; min-width: 0; }
+.picker-now h3 { margin-bottom: 8px; }
+.picker-find { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.picker-find .input { flex: 1 1 220px; width: auto; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { min-height: 36px; padding: 5px 13px; border-radius: 99px; border: 1px solid var(--border); background: none; cursor: pointer; font-size: 14px; font-weight: 500; }
+.chip:hover { border-color: var(--border-strong); }
+.chip[aria-pressed=true] { background: var(--accent-soft); border-color: transparent; color: var(--accent-text); }
+.picker-count { color: var(--muted); font-size: 13px; margin: 10px 0 8px; }
+.icons { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 6px; align-content: start; padding: 3px; scrollbar-width: thin; }
+.icons .empty { grid-column: 1 / -1; }
+.tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px; border: 0; border-radius: 8px; background: none; cursor: pointer; font-size: 12px; line-height: 1.25; }
+.tile span:last-child { color: var(--muted); max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.tile:hover { background: var(--surface-2); }
+.tile[aria-pressed=true] { background: var(--accent-soft); outline: 2px solid var(--accent); outline-offset: -2px; }
+.tile[aria-pressed=true] span:last-child { color: var(--accent-text); }
+.picker .modal-actions { margin-top: 16px; }
+.picker .modal-actions :first-child { margin-right: auto; }
+
+/* Dialogs and toasts */
+.overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, .6); display: grid; place-items: center; padding: 20px; z-index: 20; overflow-y: auto; }
+.modal { width: 100%; max-width: 440px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 24px; box-shadow: var(--shadow); animation: pop .18s var(--ease); }
+.modal h3 { margin-bottom: 18px; font-size: 18px; overflow-wrap: anywhere; }
+.modal .text { color: var(--muted); margin-bottom: 12px; }
+.modal.wide { max-width: 600px; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }
+.modal-actions .btn.danger { background: var(--red); border-color: var(--red); color: #fff; }
+:root[data-theme="dark"] .modal-actions .btn.danger { color: #200; }
+.pm-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pm-head h3 { margin: 0; }
+.pm-sub { color: var(--muted); font-size: 14px; margin-top: 4px; }
+.pm-group { margin-top: 18px; }
+.pm-group > b { display: block; font-size: 14px; margin-bottom: 8px; }
+.pm-ban { margin-top: 14px; padding: 12px 14px; background: var(--red-soft); border-radius: 8px; font-size: 14px; }
+.toasts { position: fixed; right: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 10px; z-index: 30; }
+.toast { min-width: 240px; max-width: 380px; padding: 12px 16px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow); white-space: pre-line; font-size: 14px; display: flex; gap: 10px; align-items: flex-start; overflow-wrap: anywhere; }
+.toast .dot { margin-top: 7px; background: var(--green); }
+.toast.error .dot { background: var(--red); }
+
+@keyframes pop { from { opacity: 0; transform: scale(.97); } }
+@keyframes pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+@media (max-width: 980px) {
+  .server-grid { grid-template-columns: 1fr; }
+  .side { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .terminal { height: 55vh; }
+  .srv { grid-template-columns: minmax(0, 1fr) auto 18px; }
+  .srv .metric.opt { display: none; }
+  .nav a { padding: 0 10px; }
+  .nav svg { display: none; }
+  .top-in { gap: 14px; }
+}
+@media (max-width: 680px) {
+  .top-in, .content { padding-left: 16px; padding-right: 16px; }
+  .nav { position: fixed; left: 0; right: 0; bottom: 0; height: 60px; background: var(--top); border-top: 1px solid var(--border); z-index: 10; justify-content: space-around; }
+  .nav a { flex-direction: column; justify-content: center; gap: 2px; font-size: 12px; padding: 0 6px; box-shadow: none !important; }
+  .nav svg { display: block; }
+  .content { padding-top: 20px; padding-bottom: 96px; }
+  .toasts { left: 16px; right: 16px; bottom: 76px; }
+  .toast { max-width: none; }
+  .search { width: 100%; }
+  .page-head .btn-row { width: 100%; }
+  .page-head .btn-row .btn:not(.icon) { flex: 1 1 40%; }
+  .tabs { scrollbar-width: none; }
+  .nav a { padding: 0 2px; font-size: 11px; }
+  .overlay { padding: 12px; }
+  .modal { padding: 18px; }
+  .list-row.world { flex-wrap: wrap; }
+  .list-row.world .file { flex: 1 1 100%; }
+  .modal.picker { height: calc(100vh - 24px); height: calc(100dvh - 24px); }
+  .icons { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
+  .setting .input { width: 90px; }
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="logo" viewBox="0 0 32 32">
+      <rect width="32" height="32" rx="8" fill="#f97316"/>
+      <path d="M10 23V9h7a4.5 4.5 0 0 1 1.2 8.8L22 23h-3.6l-3.3-5H13.4v5zm3.4-8h3.4a1.5 1.5 0 0 0 0-3h-3.4z" fill="#fff"/>
+    </symbol>
+    <symbol id="i-servers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><path d="M6 7h.01M6 17h.01"/></symbol>
+    <symbol id="i-templates" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/></symbol>
+    <symbol id="i-players" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></symbol>
+    <symbol id="i-console" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 17 6-6-6-6M12 19h8"/></symbol>
+    <symbol id="i-network" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-restart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8M21 3v5h-5"/></symbol>
+    <symbol id="i-kill" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2zM17 21v-8H7v8M7 3v5h8"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6"/></symbol>
+    <symbol id="i-compass" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16.2 7.8-2.1 6.3-6.3 2.1 2.1-6.3z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+    <symbol id="i-network-hub" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="3"/><circle cx="5" cy="19" r="3"/><circle cx="19" cy="19" r="3"/><path d="m10.5 7.6-4 8.8M13.5 7.6l4 8.8"/></symbol>
+  </defs>
+</svg>
+
+<section id="login" class="login hidden">
+  <form class="login-card" id="login-form">
+    <svg class="logo"><use href="#logo"/></svg>
+    <h1>Sign in to RustCL</h1>
+    <p>Your key is the <code>auth-key</code> in <code>storage/config.json</code>.</p>
+    <div class="field"><label for="key">Key</label><input id="key" class="input" type="password" autocomplete="current-password" required autofocus></div>
+    <button class="btn primary" type="submit">Sign in</button>
+    <div id="login-error" class="error-text" role="alert"></div>
+  </form>
+</section>
+
+<div id="app" class="hidden">
+  <header class="top"><div class="top-in">
+    <a class="brand" href="#/servers"><svg class="logo"><use href="#logo"/></svg><span id="cloud-name">RustCL</span></a>
+    <nav class="nav" aria-label="Main">
+      <a href="#/servers" data-nav="servers"><svg><use href="#i-servers"/></svg>Servers</a>
+      <a href="#/templates" data-nav="templates"><svg><use href="#i-templates"/></svg>Templates</a>
+      <a href="#/navigator" data-nav="navigator"><svg><use href="#i-compass"/></svg>Navigator</a>
+      <a href="#/players" data-nav="players"><svg><use href="#i-players"/></svg>Players</a>
+      <a href="#/console" data-nav="console"><svg><use href="#i-console"/></svg>Console</a>
+      <a href="#/network" data-nav="network"><svg><use href="#i-network"/></svg>Network</a>
+    </nav>
+    <div class="top-right">
+      <button class="btn icon ghost" data-action="theme" id="theme-button"></button>
+      <button class="btn icon ghost" data-action="logout" title="Sign out" aria-label="Sign out"><svg><use href="#i-logout"/></svg></button>
+    </div>
+  </div></header>
+  <div class="offline-bar hidden" id="offline" role="alert">RustCL is not answering. Trying again…</div>
+  <main class="content" id="content"></main>
+</div>
+
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+
+const state = {
+  key: storage("get", "rustcl_key") || "", route: { page: "servers" }, data: {}, loaded: false,
+  history: {}, templateOf: {}, log: { target: null, lines: [], since: 0 }, commands: [], commandAt: 0, dirty: false, dataPath: null, search: "", navigator: null, textures: null,
+};
+const $ = (sel, root = document) => root.querySelector(sel);
+const icon = name => `<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
+const escape = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function storage(op, key, value) {
+  try {
+    if (op === "get") return localStorage.getItem(key);
+    if (op === "set") localStorage.setItem(key, value);
+    if (op === "remove") localStorage.removeItem(key);
+  } catch { return null; }
+}
+
+async function api(path, method = "GET", body, raw = false) {
+  const response = await fetch("/v1" + path, {
+    method,
+    headers: raw ? { "auth-key": state.key } : { "auth-key": state.key, "Content-Type": "application/json" },
+    body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
+  });
+  if (response.status === 403) throw new Error("unauthorized");
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || response.statusText);
+  return data;
+}
+
+async function run(path, method, body, message) {
+  try {
+    const result = await api(path, method, body);
+    if (message) toast(message);
+    await refresh();
+    return result;
+  } catch (error) { toast(error.message, true); }
+}
+
+function toast(text, isError = false) {
+  const el = document.createElement("div");
+  el.className = "toast" + (isError ? " error" : "");
+  el.innerHTML = `<span class="dot"></span><span></span>`;
+  el.lastElementChild.textContent = text;
+  $("#toasts").append(el);
+  setTimeout(() => el.remove(), isError ? 7000 : 4000);
+}
+
+/* Formatting */
+const statusClass = s => ["ONLINE", "FULL", "IN_GAME"].includes(s) ? "online" : ["STARTING", "PENDING", "STOPPING"].includes(s) ? "pending" : "offline";
+const STATUS = { ONLINE: "Online", FULL: "Full", IN_GAME: "In game", STARTING: "Starting", PENDING: "Waiting to start", STOPPING: "Stopping", OFFLINE: "Offline" };
+const pill = s => `<span class="pill ${statusClass(s)}"><span class="dot"></span>${escape(STATUS[s] || s)}</span>`;
+const gb = bytes => (bytes / 1073741824).toFixed(1);
+const mb = bytes => bytes < 0 ? "–" : Math.round(bytes / 1048576) + " MB";
+const percent = v => v < 0 ? "–" : v.toFixed(1) + "%";
+const uptime = s => s == null ? "–" : s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : s < 86400 ? `${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}m` : `${Math.floor(s / 86400)}d ${Math.floor(s % 86400 / 3600)}h`;
+const size = bytes => bytes < 1024 ? `${bytes} B` : bytes < 1048576 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1048576).toFixed(1)} MB`;
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const when = s => new Date(s * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+const banUntil = b => b.until ? `until ${when(b.until)}` : "permanent";
+const path = (base, name) => `${base}/${encodeURIComponent(name)}`;
+const link = (...parts) => "#/" + parts.map(encodeURIComponent).join("/");
+const address = s => `${location.hostname}:${s.port}`;
+/** Behind a proxy players can only join through the proxy, so other addresses would just get them kicked. */
+const behindProxy = s => s.kind === "server" && (state.data.templates || []).some(t => t.templateType === "proxy");
+const templateNames = () => (state.data.templates || []).map(t => t.name);
+const findServer = name => (state.data.servers || []).find(s => s.name === name);
+const findTemplate = name => (state.data.templates || []).find(t => t.name === name);
+const tags = t => `<span class="tag accent">${t.templateType === "server" ? "PocketMine" : "WaterdogPE"}</span>${t.lobby ? `<span class="tag">Lobby</span>` : ""}${t.static ? `<span class="tag">Static</span>` : ""}${t.maintenance ? `<span class="tag red">Maintenance</span>` : ""}`;
+
+/* Writes only what changed, so hovering, focus and clicks are never interrupted by a refresh */
+function put(el, html) { if (el && el.lastHtml !== html) { el.innerHTML = html; el.lastHtml = html; } }
+function text(el, value) { if (el && el.textContent !== String(value)) el.textContent = value; }
+
+/* Pages: render() draws the page once, update() fills in live data */
+const TEMPLATE_TABS = { settings: "Settings", plugins: "Plugins", resource_packs: "Resource packs", worlds: "Worlds", config: "Config file", data: "Plugin data" };
+const templateTabs = t => Object.entries(TEMPLATE_TABS).filter(([id]) => t.templateType !== "proxy" || !["resource_packs", "worlds"].includes(id));
+
+const pages = {
+  servers: {
+    title: () => "Servers",
+    render: () => `
+      <div class="page-head"><h1>Servers</h1><div class="btn-row">
+        <input class="input search" id="server-search" type="search" placeholder="Search servers" aria-label="Search servers" value="${escape(state.search)}">
+        <button class="btn danger" data-action="stop-all">${icon("stop")}Stop all</button>
+        <button class="btn primary" data-action="start-server">${icon("play")}Start a server</button>
+      </div></div>
+      <div class="summary">
+        <div><span>Players online</span><b data-s="players">–</b></div>
+        <div><span>Servers</span><b data-s="servers">–</b></div>
+        <div><span>Computer CPU</span><b data-s="cpu">–</b></div>
+        <div><span>Computer memory</span><b data-s="mem">–</b> <small data-s="memt"></small></div>
+        <div><span>Cloud uptime</span><b data-s="up">–</b></div>
+      </div>
+      <div id="groups"></div>`,
+    update({ stats, servers, templates }) {
+      const set = (k, v) => text($(`[data-s="${k}"]`), v);
+      set("players", stats.players); set("servers", stats.servers); set("cpu", percent(stats.cpuUsage));
+      set("mem", gb(stats.memoryUsed)); set("memt", `of ${gb(stats.memoryTotal)} GB`); set("up", uptime(stats.uptime));
+      const query = state.search.toLowerCase();
+      const known = new Set(templates.map(t => t.name));
+      const list = [...templates].sort((a, b) => (b.templateType === "proxy") - (a.templateType === "proxy") || b.lobby - a.lobby || a.name.localeCompare(b.name));
+      for (const s of servers) if (!known.has(s.template)) { known.add(s.template); list.push({ name: s.template, templateType: s.kind, gone: true, maxServerCount: 0 }); }
+      const html = list.map(t => {
+        const all = servers.filter(s => s.template === t.name).sort((a, b) => a.id - b.id);
+        const mine = all.filter(s => !query || s.name.toLowerCase().includes(query));
+        if (query && !mine.length) return "";
+        const name = escape(t.name);
+        return `<section class="group"><div class="group-head">
+            <h2><a href="${link("template", t.name)}">${name}</a></h2>${tags(t)}<span class="count">${all.length} of ${t.maxServerCount} running</span>
+            <button class="btn small" data-action="start-template" data-name="${name}" ${all.length >= t.maxServerCount ? `disabled title="The maximum number of servers is running"` : ""}>${icon("play")}Start one more</button>
+          </div><div class="rows">${mine.map(serverRow).join("") || `<div class="srv-none">No servers running${t.autoStart && t.minServerCount > 0 ? ". One is starting soon." : ""}</div>`}</div></section>`;
+      }).join("");
+      put($("#groups"), html || `<div class="table-wrap empty">${query ? `No server matches “${escape(state.search)}”.` : `No templates yet. A template is the recipe your servers start from.<br><br><button class="btn primary" data-action="create-template">${icon("plus")}Create a template</button> <button class="btn" data-action="starter-kit">Use a starter kit</button>`}</div>`);
+      for (const s of servers) {
+        const row = document.querySelector(`[data-server="${CSS.escape(s.name)}"]`);
+        if (!row) continue;
+        const cell = (k, v) => text(row.querySelector(`[data-m="${k}"]`), v);
+        cell("cpu", percent(s.cpuUsage)); cell("mem", mb(s.memoryUsage)); cell("players", `${s.players} / ${s.maxPlayers}`);
+      }
+    },
+  },
+
+  server: {
+    nav: "servers",
+    title: r => r.name,
+    render: r => {
+      const name = escape(r.name);
+      return `
+      <a class="back" href="#/servers">${icon("back")}All servers</a>
+      <div class="page-head"><div><h1>${name}</h1><div class="sub" id="server-sub"></div></div><div class="btn-row" id="power"></div></div>
+      <nav class="tabs" aria-label="Server">
+        <a href="${link("server", r.name)}" class="${r.tab ? "" : "active"}">Console</a>
+        <a href="${link("server", r.name, "players")}" class="${r.tab === "players" ? "active" : ""}">Players</a>
+        <span id="server-links" style="display:contents"></span>
+      </nav>
+      ${r.tab === "players" ? `<div class="table-wrap" id="server-players"></div>` : `
+      <div class="server-grid">
+        ${terminal(`Type a command for ${r.name}, e.g. list`)}
+        <aside class="side">
+          <div class="card" id="server-info"></div>
+          ${chart("cpu", "CPU")}${chart("memory", "Memory")}${chart("players", "Players")}
+        </aside>
+      </div>`}`;
+    },
+    update({ servers, players }, r) {
+      const s = findServer(r.name);
+      const template = s?.template || state.templateOf[r.name] || (findTemplate(r.name.replace(/-\d+$/, "")) || {}).name;
+      const name = escape(r.name);
+      put($("#server-sub"), `${pill(s ? s.serverStatus : "OFFLINE")}${s && behindProxy(s) ? "<span>Players join through the proxy</span>" : s ? `<button class="link" data-action="copy" data-name="${escape(address(s))}" title="Copy address">${escape(address(s))}</button>` : ""}`);
+      put($("#server-links"), template ? `<a href="${link("template", template, "plugins")}">Files and plugins</a><a href="${link("template", template)}">Settings</a>` : "");
+      const stopping = s?.serverStatus === "STOPPING", ready = s && statusClass(s.serverStatus) === "online";
+      put($("#power"), s ? `
+        ${s.kind === "server" ? `<button class="btn" data-action="save-server" data-name="${name}" title="Copies the worlds and player files into the template" ${ready ? "" : "disabled"}>${icon("save")}Save world</button>` : ""}
+        <button class="btn primary" data-action="restart-server" data-name="${name}" ${ready ? "" : "disabled"}>${icon("restart")}Restart</button>
+        <button class="btn" data-action="stop-server" data-name="${name}" ${stopping ? "disabled" : ""}>${icon("stop")}Stop</button>
+        <button class="btn danger" data-action="kill-server" data-name="${name}">${icon("kill")}Kill</button>`
+        : template ? `<button class="btn primary" data-action="start-template" data-name="${escape(template)}">${icon("play")}Start</button>` : "");
+      const here = players.filter(p => p.currentServer === r.name || p.currentProxy === r.name);
+      put($("#server-players"), here.length ? here.map(playerRow).join("") : `<div class="empty">Nobody is on ${name} right now.</div>`);
+      const row = (label, value) => `<div class="info-row"><span>${label}</span><b>${escape(value)}</b></div>`;
+      put($("#server-info"), s ? row("Uptime", uptime(s.uptime)) + (s.kind === "server" ? row("TPS", s.tps < 0 ? "–" : s.tps.toFixed(1)) : "") + row("Port", s.port) + row("Template", s.template) : `<div class="info-row"><span>This server is not running.</span></div>`);
+      const h = state.history[r.name] || { cpu: [], memory: [], players: [] };
+      drawChart("cpu", h.cpu, Math.max(10, ...h.cpu) * 1.1, percent);
+      drawChart("memory", h.memory, Math.max(1, ...h.memory) * 1.2, mb);
+      drawChart("players", h.players, Math.max(1, s?.maxPlayers || 1, ...h.players), v => `${v} / ${s?.maxPlayers ?? "–"}`);
+    },
+  },
+
+  templates: {
+    title: () => "Templates",
+    render: () => `
+      <div class="page-head"><div><h1>Templates</h1><div class="sub">Every server starts as a copy of its template.</div></div><div class="btn-row">
+        <button class="btn" data-action="starter-kit">Starter kit</button>
+        <button class="btn primary" data-action="create-template">${icon("plus")}New template</button>
+      </div></div><div class="templates" id="templates"></div>`,
+    update({ templates }) {
+      put($("#templates"), templates.map(t => {
+        const name = escape(t.name);
+        return `<div class="card">
+          <div class="tpl-top"><div><h2><a href="${link("template", t.name)}">${name}</a></h2><div class="tpl-tags">${tags(t)}</div></div>
+            <div class="btn-row" style="gap:0"><button class="btn icon ghost" data-action="clone-template" data-name="${name}" title="Clone" aria-label="Clone ${name}">${icon("copy")}</button><button class="btn icon ghost danger" data-action="delete-template" data-name="${name}" title="Delete" aria-label="Delete ${name}">${icon("trash")}</button></div></div>
+          <p class="tpl-line"><b>${t.servers}</b> of ${t.maxServerCount} servers running, <b>${t.players}</b> playing</p>
+          <div class="tpl-foot"><a class="btn" href="${link("template", t.name)}">${icon("edit")}Manage</a>
+            <button class="btn" data-action="start-template" data-name="${name}" ${t.servers >= t.maxServerCount ? "disabled" : ""}>${icon("play")}Start server</button></div>
+        </div>`;
+      }).join("") || `<div class="table-wrap empty">No templates yet.</div>`);
+    },
+  },
+
+  template: {
+    nav: "templates",
+    title: r => r.name,
+    render: r => `
+      <a class="back" href="#/templates">${icon("back")}All templates</a>
+      <div class="page-head"><div><h1>${escape(r.name)}</h1><div class="sub" id="tpl-sub"></div></div><div class="btn-row" id="tpl-power"></div></div>
+      <nav class="tabs" aria-label="Template" id="tpl-tabs"></nav>
+      <div id="tab"><div class="empty">Loading…</div></div>`,
+    update(_, r) {
+      const t = findTemplate(r.name), tab = r.tab || "settings", name = escape(r.name);
+      if (!t) { put($("#tab"), `<div class="table-wrap empty">There is no template called ${name}.</div>`); return; }
+      put($("#tpl-sub"), `${tags(t)}<span>${plural(t.servers, "server")} running</span>`);
+      put($("#tpl-power"), `<button class="btn" data-action="restart-template" data-name="${name}" ${t.servers ? "" : "disabled"}>${icon("restart")}Restart servers</button>
+        <button class="btn primary" data-action="start-template" data-name="${name}" ${t.servers >= t.maxServerCount ? "disabled" : ""}>${icon("play")}Start server</button>`);
+      put($("#tpl-tabs"), templateTabs(t).map(([id, label]) => `<a href="${link("template", r.name, id)}" class="${id === tab ? "active" : ""}">${label}</a>`).join(""));
+      const root = $("#tab");
+      if (root.dataset.ready !== tab) { root.dataset.ready = tab; loadTab(); }
+    },
+  },
+
+  navigator: {
+    title: () => "Navigator",
+    render: () => {
+      loadNavigator();
+      return `
+      <div class="page-head"><div><h1>Navigator</h1><div class="sub">The RustNav menu players open with their compass. Click a title to change its name and color, or a button to change its icon.</div></div></div>
+      <div id="nav-notice"></div><div class="section-head"><h2>Titles</h2></div><div class="nav-menu" id="nav-titles"></div>
+      <div class="section-head gap"><h2>Game modes</h2></div><div class="nav-menu" id="nav-menu"></div>
+      <div class="section-head gap"><h2>Inside a game mode</h2></div><div class="nav-menu" id="nav-buttons"></div>
+      <p class="hint">A change shows up the next time a player opens the menu, without a restart.</p>`;
+    },
+    update({ templates }) {
+      const nav = state.navigator, list = templates.filter(t => t.templateType !== "proxy").sort((a, b) => a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1);
+      if (nav) put($("#nav-notice"), navigatorNotice(nav, list));
+      put($("#nav-titles"), nav ? Object.entries(MENU_TITLES).map(([id, t]) => `<button class="nav-item title" data-action="edit-title" data-name="${id}"><span><b>${t.label}</b><small>${t.about}</small><span class="mc">${titlePreview(nav.titles[id] || nav.config[id])}</span></span>
+        <span class="change">${icon("edit")}Change</span></button>`).join("") : "");
+      put($("#nav-buttons"), Object.entries(MENU_BUTTONS).map(([id, b]) => navItem("pick-menu-icon", id, b.label, b.about, nav?.icons?.[id], nav?.config?.[id])).join(""));
+      put($("#nav-menu"), list.map(t => navItem("pick-icon", t.name, t.name, t.maintenance ? "Maintenance" : `${t.players} playing, ${plural(t.servers, "server")}`, t.icon, defaultIcon(t.name))).join("") || `<div class="table-wrap empty">No PocketMine templates yet. Create one on the Templates page.</div>`);
+    },
+  },
+
+  players: {
+    title: () => "Players",
+    render: () => `
+      <div class="page-head"><h1>Players</h1><form class="inline-form" id="manage-form"><input class="input" name="player" placeholder="Any player, also offline" aria-label="Player name" required><button class="btn primary" type="submit">Manage</button></form></div>
+      <div class="table-wrap" id="players"></div>
+      <div class="section-head gap"><h2>Banned players</h2></div>
+      <div class="table-wrap" id="bans"></div>`,
+    update({ players, bans }) {
+      put($("#players"), players.map(playerRow).join("") || `<div class="empty">Nobody is online right now.</div>`);
+      put($("#bans"), bans.map(b => `<div class="list-row"><div><button class="link" data-action="manage-player" data-name="${escape(b.name)}">${escape(b.name)}</button><br><small>${escape(b.reason || "No reason")}, ${banUntil(b)}, by ${escape(b.by)}</small></div>
+        <button class="btn small" data-action="unban-player" data-name="${escape(b.name)}">Unban</button></div>`).join("") || `<div class="empty">Nobody is banned.</div>`);
+    },
+  },
+
+  console: {
+    title: () => "Cloud console",
+    render: () => `<div class="page-head"><div><h1>Cloud console</h1><div class="sub">Commands for RustCL itself. Type <code>help</code> to see them all. For one server's console, open that server.</div></div></div>${terminal("Type a RustCL command, e.g. help", true)}`,
+    update() {},
+  },
+
+  network: {
+    title: () => "Network",
+    render: () => `
+      <div class="page-head"><h1>Network</h1></div>
+      <div class="split">
+        <section><div class="section-head"><h2>Managers</h2></div>
+          <div class="table-wrap">${nameForm("managers-form")}<div id="managers"></div></div>
+          <p class="hint">Managers are OP on every server each time they join.</p></section>
+        <section><div class="section-head"><h2>Maintenance whitelist</h2></div>
+          <div class="table-wrap">${nameForm("maintenance-form")}<div id="maintenance"></div></div>
+          <p class="hint">These players can join templates that are in maintenance.</p></section>
+        <section><div class="section-head"><h2>Server groups</h2><button class="btn" data-action="create-group">${icon("plus")}New group</button></div>
+          <div class="table-wrap" id="group-list"></div>
+          <p class="hint">Files in <code>groups/&lt;name&gt;/</code> are copied into every server of the group's templates.</p></section>
+        <section><div class="section-head"><h2>In-game features</h2></div><div class="table-wrap" id="modules"></div></section>
+      </div>`,
+    update({ groups, maintenance, managers, modules }) {
+      const list = (names, action, none) => names.map(p => `<div class="list-row"><span>${escape(p)}</span><button class="btn icon ghost danger" data-action="${action}" data-name="${escape(p)}" title="Remove" aria-label="Remove ${escape(p)}">${icon("trash")}</button></div>`).join("") || `<div class="empty">${none}</div>`;
+      put($("#managers"), list(managers, "remove-manager", "No managers yet."));
+      put($("#maintenance"), list(maintenance, "unwhitelist", "Nobody is on the list."));
+      put($("#group-list"), groups.map(g => `<div class="list-row"><div><b>${escape(g.name)}</b><br><small>${escape(g.templates.join(", ") || "No templates")}</small></div>
+        <button class="btn icon ghost danger" data-action="delete-group" data-name="${escape(g.name)}" title="Delete" aria-label="Delete ${escape(g.name)}">${icon("trash")}</button></div>`).join("") || `<div class="empty">No groups yet.</div>`);
+      put($("#modules"), Object.entries(modules).map(([name, on]) => {
+        const label = name === "hub_command_module" ? "/hub and /lobby commands" : escape(name.replace(/_/g, " ").replace("module", "").trim());
+        return `<label class="list-row"><span>${label}</span><span class="switch"><input type="checkbox" data-module="${escape(name)}" ${on ? "checked" : ""}><span></span></span></label>`;
+      }).join(""));
+    },
+  },
+};
+
+const nameForm = id => `<form class="inline-form" id="${id}"><input class="input" name="player" placeholder="Player name" aria-label="Player name" required><button class="btn primary" type="submit">Add</button></form>`;
+const chart = (id, label) => `<div class="card"><div class="chart-head"><span>${label}</span><b id="now-${id}">–</b></div><svg class="chart" id="chart-${id}" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path class="line"/></svg></div>`;
+const terminal = (hint, tall = false) => `<div class="terminal-box"><div class="terminal${tall ? " tall" : ""}" id="terminal" tabindex="0" role="log" aria-label="Console output"></div>
+  <button class="btn small to-end hidden" id="to-end" data-action="to-end">Jump to latest</button>
+  <form class="prompt" id="command-form"><input id="command" placeholder="${escape(hint)}" aria-label="Command" autocomplete="off" spellcheck="false"><button class="btn small ghost" type="submit">Send</button></form></div>`;
+
+function serverRow(s) {
+  const metric = (id, label, cls = "") => `<div class="metric ${cls}"><span>${label}</span><b data-m="${id}">–</b></div>`;
+  return `<a class="srv ${statusClass(s.serverStatus)}" href="${link("server", s.name)}" data-server="${escape(s.name)}">
+    <div class="srv-name"><div class="srv-icon">${icon(s.kind === "proxy" ? "network-hub" : "servers")}</div><div style="min-width:0"><b>${escape(s.name)}</b>${pill(s.serverStatus)}</div></div>
+    <div class="metric opt"><span>${behindProxy(s) ? "Join" : "Address"}</span><b>${behindProxy(s) ? "Through the proxy" : escape(address(s))}</b></div>
+    ${metric("cpu", "CPU", "opt")}${metric("mem", "Memory", "opt")}${metric("players", "Players")}${icon("next")}</a>`;
+}
+
+function playerRow(p) {
+  const name = escape(p.name);
+  return `<div class="list-row"><div><button class="link" data-action="manage-player" data-name="${name}">${name}</button><br><small>${p.currentServer ? `On ${escape(p.currentServer)}` : "Joining"}${p.currentProxy ? ` through ${escape(p.currentProxy)}` : ""}</small></div>
+    <button class="btn small" data-action="manage-player" data-name="${name}">Manage</button></div>`;
+}
+
+function drawChart(id, values, max, label) {
+  const svg = $("#chart-" + id);
+  if (!svg) return;
+  text($("#now-" + id), values.length ? label(values[values.length - 1]) : "–");
+  if (!values.length) return;
+  const all = values.length === 1 ? [values[0], values[0]] : values;
+  const step = 100 / (all.length - 1);
+  const points = all.map((v, i) => `${(i * step).toFixed(2)},${(39 - Math.max(0, v) / max * 37).toFixed(2)}`);
+  svg.querySelector(".line").setAttribute("d", "M" + points.join(" L"));
+  svg.querySelector(".area").setAttribute("d", `M0,40 L${points.join(" L")} L100,40 Z`);
+}
+
+/* Template tabs */
+const FOLDERS = {
+  plugins: { help: proxy => proxy ? "WaterdogPE plugins (.jar)." : "PocketMine plugins (.phar).", accept: proxy => proxy ? ".jar" : ".phar" },
+  resource_packs: { help: () => "Resource packs (.zip or .mcpack). They are added to resource_packs.yml for you. Restart the proxy too if you use one.", accept: () => ".zip,.mcpack" },
+  worlds: { help: () => "Upload a .zip of a world folder (the one with level.dat). Every world here is loaded when a server starts. Servers that keep their files only get worlds they don't have yet.", accept: () => ".zip" },
+};
+const APPLY = "Running servers use the change after a restart.";
+
+const SETTINGS = [
+  ["minServerCount", "Servers that always run", "RustCL keeps at least this many running."],
+  ["maxServerCount", "Most servers at once", "RustCL never starts more than this."],
+  ["maxPlayerCount", "Players per server", "How many can join one server."],
+  ["startNewPercentage", "Start another server at", "When the newest server is this full, in percent. 0 turns it off."],
+  ["autoStart", "Start automatically", "Start servers when RustCL starts and after a crash."],
+  ["lobby", "Lobby", "Players land here when they join or use /hub."],
+  ["maintenance", "Maintenance", "Only managers and the maintenance whitelist can join."],
+  ["static", "Keep the server's files", "Its world and data stay when it stops. Off: every start is a fresh copy of the template."],
+];
+
+const sameTab = (name, tab) => state.route.page === "template" && state.route.name === name && (state.route.tab || "settings") === tab;
+
+async function loadTab() {
+  const { name } = state.route, tab = state.route.tab || "settings", t = findTemplate(name);
+  const show = html => { if (sameTab(name, tab) && $("#tab")) { $("#tab").innerHTML = html; state.dirty = false; } };
+  if (tab === "settings") {
+    return show(`<form class="settings" id="settings-form"><div class="table-wrap">${SETTINGS.filter(([k]) => t.templateType !== "proxy" || !["lobby"].includes(k)).map(([key, label, help]) => `
+      <label class="setting"><span>${label}<small>${help}</small></span>${typeof t[key] === "boolean"
+        ? `<span class="switch"><input type="checkbox" name="${key}" ${t[key] ? "checked" : ""}><span></span></span>`
+        : `<input class="input" type="number" name="${key}" value="${escape(t[key])}" min="0" step="any" required>`}</label>`).join("")}</div>
+      <div class="btn-row" style="margin-top:16px"><button class="btn primary" type="submit">Save settings</button></div></form>`);
+  }
+  try {
+    if (tab === "data") {
+      const d = await api(path("/templates", name) + "/data");
+      if (!d.files.some(f => f.path === state.dataPath)) state.dataPath = null;
+      show(`<div class="split" style="grid-template-columns:${state.dataPath ? "minmax(0,1fr) minmax(0,2fr)" : "1fr"}"><div>
+        <div class="section-head"><h2>Files</h2><button class="btn" data-action="new-data">${icon("plus")}New file</button></div>
+        <div class="table-wrap">${d.files.map(f => `<div class="list-row"><div>${f.editable ? `<button class="link ${f.path === state.dataPath ? "active" : ""}" data-action="open-data" data-name="${escape(f.path)}">${escape(f.path)}</button>` : escape(f.path)}<br><small>${size(f.size)}</small></div>
+          <button class="btn icon ghost danger" data-action="delete-data" data-name="${escape(f.path)}" title="Delete" aria-label="Delete ${escape(f.path)}">${icon("trash")}</button></div>`).join("") || `<div class="empty">No plugin data yet. It appears here after a server with plugins stops for the first time.</div>`}</div>
+        <p class="hint">Config files of this template's plugins. ${APPLY}</p></div>
+        ${state.dataPath ? `<div id="data-editor"></div>` : ""}</div>`);
+      if (state.dataPath) openData(name, state.dataPath);
+      return;
+    }
+    const d = await api(path("/templates", name) + "/files"), proxy = d.kind === "proxy";
+    if (tab === "config") {
+      const s = d.settings;
+      return show(`<div class="section-head"><h2>${escape(s.file)}</h2><div class="btn-row">${s.inherited ? "" : `<button class="btn" data-action="reset-settings">Use the global file</button>`}<button class="btn primary" data-action="save-settings">Save</button></div></div>
+        <textarea class="input editor" id="settings-text" data-editor aria-label="${escape(s.file)}" spellcheck="false">${escape(s.text)}</textarea>
+        <p class="hint">${s.inherited ? "This is the global file. Saving gives this template its own copy." : "This template has its own copy of this file."} Leave the values in %percent signs% alone, RustCL fills them in. ${APPLY}</p>`);
+    }
+    const f = FOLDERS[tab];
+    show(`<div class="section-head"><h2>${TEMPLATE_TABS[tab]}</h2><label class="btn primary">${icon("upload")}Upload<input type="file" multiple hidden data-upload="${tab}" accept="${f.accept(proxy)}"></label></div>
+      <div class="table-wrap">${(d.dirs[tab] || []).map(e => `<div class="list-row${tab === "worlds" ? " world" : ""}"><span class="file">${icon(e.folder ? "folder" : "file")}${escape(e.name)}</span><span class="btn-row"><small>${size(e.size)}</small>${tab === "worlds" && e.folder ? e.name === d.spawnWorld?.name ? `<span class="tag accent">Players spawn here</span>` : `<button class="btn" data-action="spawn-world" data-name="${escape(e.name)}">Spawn players here</button>` : ""}
+        <button class="btn icon ghost danger" data-action="delete-file" data-dir="${tab}" data-name="${escape(e.name)}" title="Delete" aria-label="Delete ${escape(e.name)}">${icon("trash")}</button></span></div>`).join("") || `<div class="empty">Nothing here yet.</div>`}</div>
+      ${tab === "worlds" && d.dirs.worlds.length ? spawnNote(d.spawnWorld) : ""}<p class="hint">${f.help(proxy)} ${APPLY}</p>`);
+  } catch (error) { show(`<div class="table-wrap empty">${escape(error.message)}</div>`); }
+}
+
+const spawnNote = spawn => !spawn || spawn.inTemplate
+  ? `<p class="hint">Want a plain generated world instead? <button class="link inline" data-action="spawn-world" data-name="world">Spawn players in a generated world</button></p>`
+  : `<div class="notice" style="margin:16px 0 0"><p><b>Players don't spawn in any of these worlds.</b> They spawn in “${escape(spawn.name)}”, which the server generates. Choose a world above to change that.</p></div>`;
+
+async function openData(name, file) {
+  try {
+    const r = await api(`${path("/templates", name)}/data/file?path=${encodeURIComponent(file)}`);
+    const box = $("#data-editor");
+    if (!box || state.dataPath !== file) return;
+    box.innerHTML = `<div class="section-head"><h2>${escape(file)}</h2><button class="btn primary" data-action="save-data">Save</button></div>
+      <textarea class="input editor" id="data-text" data-editor aria-label="${escape(file)}" spellcheck="false">${escape(r.text)}</textarea>`;
+  } catch (error) { toast(error.message, true); }
+}
+
+async function writeData(file, content) {
+  try { await api(`${path("/templates", state.route.name)}/data/file?path=${encodeURIComponent(file)}`, "PUT", content, true); state.dirty = false; toast(`${file} saved`); return true; }
+  catch (error) { toast(error.message, true); return false; }
+}
+
+async function uploadFiles(dir, list) {
+  const { name } = state.route;
+  for (const file of list) {
+    toast(`Uploading ${file.name}…`);
+    try {
+      const r = await api(`${path("/templates", name)}/files/${dir}/${encodeURIComponent(file.name)}`, "PUT", file, true);
+      toast(r.spawnWorld ? `${r.name} added. Players spawn there after a restart.` : `${r.name} added to ${name}`);
+    } catch (error) { toast(`${file.name}: ${error.message}`, true); }
+  }
+  loadTab();
+}
+
+/* Console */
+const LEVELS = { WARN: "warn", WARNING: "warn", ERROR: "error", CRITICAL: "error", EMERGENCY: "error", ALERT: "error", SUCCESS: "success", DEBUG: "debug" };
+function logLine(line) {
+  const clean = line.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").replace(/§[0-9a-v]/gi, "");
+  const level = /\] \[INFO\] > |^> /.test(clean) ? "cmd" : LEVELS[(clean.match(/(?:\[|\/|\] )(WARNING|WARN|ERROR|CRITICAL|EMERGENCY|ALERT|SUCCESS|DEBUG)\b/) || [])[1]];
+  return `<div${level ? ` class="l-${level}"` : ""}>${escape(clean) || "&nbsp;"}</div>`;
+}
+
+function appendLog(lines, replace = false) {
+  const term = $("#terminal");
+  if (!term || !lines.length && !replace) return;
+  const atEnd = term.scrollTop + term.clientHeight >= term.scrollHeight - 40;
+  const html = lines.map(logLine).join("");
+  if (replace) term.innerHTML = html; else term.insertAdjacentHTML("beforeend", html);
+  while (term.childElementCount > 1500) term.firstElementChild.remove();
+  if (atEnd || replace) term.scrollTop = term.scrollHeight;
+}
+
+/** The lines of `now` that were not in `before`; null when they do not follow each other. */
+function newLines(before, now) {
+  if (!before.length) return null;
+  const last = before[before.length - 1];
+  for (let i = now.length - 1; i >= 0; i--) {
+    if (now[i] === last && (i === 0 || before.length === 1 || now[i - 1] === before[before.length - 2])) return now.slice(i + 1);
+  }
+  return null;
+}
+
+async function pollLogs() {
+  const r = state.route, log = state.log;
+  if (!$("#terminal")) return;
+  if (r.page === "console") {
+    const answer = await api("/console?since=" + log.since).catch(() => null);
+    if (!answer || state.log !== log || answer.next <= log.since && log.started) return;
+    const first = !log.started;
+    log.started = true; log.since = answer.next;
+    appendLog(answer.lines, first);
+  } else if (findServer(r.name)) {
+    const uuid = findServer(r.name).uuid;
+    const answer = await api(path("/servers", r.name) + "/logs?lines=400").catch(() => null);
+    if (!answer || state.log !== log) return;
+    const fresh = log.uuid === uuid ? newLines(log.lines, answer.logs) : null;
+    log.lines = answer.logs; log.uuid = uuid;
+    if (fresh) appendLog(fresh); else if (answer.logs.length) appendLog(answer.logs, true);
+  } else if (state.loaded && !log.lines.length && !$("#terminal").childElementCount) {
+    appendLog([`${r.name} is not running.`], true);
+  }
+}
+
+async function sendCommand(command) {
+  state.commands.push(command); state.commandAt = state.commands.length;
+  if (state.route.page === "server") {
+    const name = state.route.name;
+    appendLog([`> ${command}`]);
+    $("#terminal").scrollTop = $("#terminal").scrollHeight;
+    try { appendLog((await api(path("/servers", name) + "/execute", "POST", { command })).messages.flatMap(m => m.split("\n"))); }
+    catch (error) { toast(error.message, true); }
+  } else await api("/console", "POST", { command }).catch(error => toast(error.message, true));
+  pollLogs();
+}
+
+/* Player window: works for online and offline players */
+async function openPlayer(name) {
+  const overlay = document.createElement("div");
+  overlay.className = "overlay";
+  overlay.innerHTML = `<div class="modal wide" role="dialog" aria-modal="true" tabindex="-1"><div class="empty">Loading…</div></div>`;
+  document.body.append(overlay);
+  const box = overlay.firstElementChild;
+  box.focus();
+  const close = () => { overlay.remove(); refresh(); };
+  overlay.addEventListener("click", e => { if (e.target === overlay || e.target.closest("[data-close]")) close(); });
+  overlay.addEventListener("keydown", e => { if (e.key === "Escape" && !document.querySelector(".overlay ~ .overlay")) close(); });
+
+  let p;
+  const render = async () => {
+    try { p = await api(path("/players", name) + "/profile"); }
+    catch (error) { box.innerHTML = `<div class="empty">${escape(error.message)}</div><div class="modal-actions"><button class="btn" data-close>Close</button></div>`; return; }
+    name = p.name;
+    const online = p.online, on = p.player || {};
+    const tags = [p.manager ? `<span class="tag accent">OP</span>` : "", p.ban ? `<span class="tag red">banned</span>` : "", p.warnings.length ? `<span class="tag">${p.warnings.length} warning${p.warnings.length === 1 ? "" : "s"}</span>` : ""].join(" ");
+    const btn = (act, label, opts = {}) => `<button class="btn small ${opts.cls || ""}" data-p="${act}" ${opts.value ? `data-v="${opts.value}"` : ""} ${opts.off ? "disabled title=\"The player is offline\"" : ""}>${label}</button>`;
+    box.innerHTML = `
+      <div class="pm-head"><h3>${escape(p.name)}</h3>${pill(online ? "ONLINE" : "OFFLINE")}</div>
+      <div class="pm-sub">${online ? `On ${escape(on.currentServer || "–")}${on.currentProxy ? ` via ${escape(on.currentProxy)}` : ""} · ${escape(on.address || "")}` : "Not online. Bans, warnings and OP still work and apply when they join."} ${tags}</div>
+      ${p.ban ? `<div class="pm-ban"><b>Banned</b> ${banUntil(p.ban)} · ${escape(p.ban.reason || "No reason")} · by ${escape(p.ban.by)}</div>` : ""}
+      <div class="pm-group"><b>Talk</b><div class="btn-row">${btn("message", "Message", { off: !online })}${btn("warn", "Warn")}</div></div>
+      <div class="pm-group"><b>Move</b><div class="btn-row">${btn("transfer", "Transfer", { off: !online })}${btn("kick", "Kick", { cls: "danger", off: !online })}</div></div>
+      <div class="pm-group"><b>Ban and rights</b><div class="btn-row">
+        ${p.ban ? btn("unban", "Unban") : btn("ban", "Ban", { cls: "danger" })}
+        ${p.manager ? btn("deop", "Remove OP") : btn("op", "Make OP")}
+      </div></div>
+      <div class="pm-group"><b>On their server</b><div class="btn-row">
+        ${["survival", "creative", "adventure", "spectator"].map(m => btn("gamemode", m[0].toUpperCase() + m.slice(1), { value: m, off: !online })).join("")}
+        ${btn("clear", "Clear inventory", { off: !online })}${btn("effects", "Clear effects", { off: !online })}${btn("kill", "Kill", { cls: "danger", off: !online })}
+      </div></div>
+      <div class="pm-group"><b>Warnings</b>
+        <div class="table-wrap">${p.warnings.length ? p.warnings.map((w, i) => `<div class="list-row"><span>${i + 1}. ${escape(w.reason)}</span><small>${escape(w.by)} · ${when(w.at)}</small></div>`).join("") : `<div class="empty">No warnings</div>`}</div>
+        ${p.warnings.length ? `<div class="btn-row" style="margin-top:10px">${btn("clear-warnings", "Clear warnings")}</div>` : ""}
+      </div>
+      <p class="hint">OP is network-wide: the player is a manager and gets OP on every server each time they join.</p>
+      <div class="modal-actions"><button class="btn" data-close>Close</button></div>`;
+  };
+
+  const act = async (request, message) => {
+    try { await request(); if (message) toast(message); } catch (error) { toast(error.message, true); }
+    render();
+  };
+  const base = () => path("/players", name);
+  const handlers = {
+    message: async () => {
+      const v = await dialog({ title: `Message ${name}`, submit: "Send", fields: [
+        { name: "type", label: "Type", type: "select", options: [["MESSAGE", "Chat message"], ["TITLE", "Title"], ["ACTION_BAR", "Action bar"], ["POPUP", "Popup"], ["TIP", "Tip"], ["TOAST_NOTIFICATION", "Notification"]] },
+        { name: "text", label: "Text", required: true },
+      ] });
+      if (v) act(() => api(base() + "/text", "POST", v), "Message sent");
+    },
+    warn: async () => {
+      const v = await dialog({ title: `Warn ${name}`, submit: "Warn", danger: true, fields: [{ name: "reason", label: "Reason", required: true }] });
+      if (v) act(() => api(base() + "/warnings", "POST", v), `${name} warned`);
+    },
+    transfer: async () => {
+      const servers = (state.data.servers || []).filter(s => s.name !== p.player?.currentServer).map(s => s.name);
+      if (!servers.length) return toast("No other server is running", true);
+      const v = await dialog({ title: `Transfer ${name}`, submit: "Transfer", fields: [{ name: "server", label: "Server", type: "select", options: servers }] });
+      if (v) act(() => api(base() + "/transfer", "POST", v), `Transferring ${name}`);
+    },
+    kick: async () => {
+      const v = await dialog({ title: `Kick ${name}`, submit: "Kick", danger: true, fields: [{ name: "reason", label: "Reason" }] });
+      if (v) act(() => api(base() + "/kick", "POST", v), `${name} kicked`);
+    },
+    ban: async () => {
+      const v = await dialog({ title: `Ban ${name}`, submit: "Ban", danger: true, fields: [
+        { name: "reason", label: "Reason" },
+        { name: "duration", label: "Length", type: "select", options: [["", "Permanent"], ["30m", "30 minutes"], ["1h", "1 hour"], ["12h", "12 hours"], ["1d", "1 day"], ["3d", "3 days"], ["7d", "7 days"], ["30d", "30 days"]] },
+        { type: "text-info", label: "The ban covers every server of the network. An online player is kicked right away." },
+      ] });
+      if (v) act(() => api(base() + "/ban", "POST", v), `${name} banned`);
+    },
+    unban: () => act(() => api(base() + "/ban", "DELETE"), `${name} unbanned`),
+    op: () => act(() => api("/managers", "POST", { player: name }), `${name} is now OP on every server`),
+    deop: () => act(() => api("/managers", "DELETE", { player: name }), `${name} is no longer OP`),
+    gamemode: mode => act(() => api(base() + "/command", "POST", { action: "gamemode", value: mode }), `Gamemode ${mode}`),
+    clear: () => act(() => api(base() + "/command", "POST", { action: "clear" }), "Inventory cleared"),
+    effects: () => act(() => api(base() + "/command", "POST", { action: "effects" }), "Effects cleared"),
+    kill: async () => {
+      if (await dialog({ title: `Kill ${name}?`, fields: [{ type: "text-info", label: "They lose what a normal death loses on that server." }], submit: "Kill", danger: true }))
+        act(() => api(base() + "/command", "POST", { action: "kill" }), `${name} killed`);
+    },
+    "clear-warnings": async () => {
+      if (await dialog({ title: `Clear ${name}'s warnings?`, fields: [{ type: "text-info", label: "All of their warnings are deleted." }], submit: "Clear", danger: true }))
+        act(() => api(base() + "/warnings", "DELETE"), "Warnings cleared");
+    },
+  };
+  box.addEventListener("click", e => {
+    const b = e.target.closest("[data-p]");
+    if (b && !b.disabled) handlers[b.dataset.p]?.(b.dataset.v);
+  });
+  render();
+}
+
+/* Navigator icons */
+const MODERN_NAV = "1.0.5";
+const MENU_TITLES = {
+  title: { label: "Main menu", about: "The menu the compass opens" },
+  modeTitle: { label: "Game mode menu", about: "The list of servers in a game mode", hint: "Write {mode} to show the name of the game mode." },
+};
+// The game's text colors by their § code
+const MC_COLORS = { 0: ["Black", "#000000"], 1: ["Dark blue", "#0000AA"], 2: ["Dark green", "#00AA00"], 3: ["Dark aqua", "#00AAAA"], 4: ["Dark red", "#AA0000"], 5: ["Dark purple", "#AA00AA"], 6: ["Gold", "#FFAA00"], 7: ["Gray", "#C6C6C6"], 8: ["Dark gray", "#555555"], 9: ["Blue", "#5555FF"],
+  a: ["Green", "#55FF55"], b: ["Aqua", "#55FFFF"], c: ["Red", "#FF5555"], d: ["Light purple", "#FF55FF"], e: ["Yellow", "#FFFF55"], f: ["White", "#FFFFFF"], g: ["Minecoin gold", "#DDD605"], h: ["Quartz", "#E3D4D1"], i: ["Iron", "#CECACA"], j: ["Netherite", "#443A3B"], m: ["Redstone", "#971607"], n: ["Copper", "#B4684D"], p: ["Gold ingot", "#DEB12D"], q: ["Emerald", "#47A036"], s: ["Diamond", "#2CBAA8"], t: ["Lapis", "#21497B"], u: ["Amethyst", "#9A5CC6"], v: ["Resin", "#EB7114"] };
+const MENU_BUTTONS = {
+  server: { label: "Server buttons", about: "The servers players pick from", title: "Icon for the server buttons", saved: "Icon of the server buttons saved" },
+  back: { label: "Back", about: "Returns to the game modes", title: "Icon for Back", saved: "Icon of Back saved" },
+};
+const older = (a, b) => { const [x, y] = [a, b].map(v => v.split(".").map(Number)); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); return false; };
+const iconUrl = value => /^https?:/.test(value) ? value : `/${value.replace(/\.png$/, "")}.png`;
+const iconLabel = value => /^https?:/.test(value) ? "Picture from a link" : value.split("/").pop().replace(/\.png$/, "").replace(/_/g, " ");
+const slot = value => `<span class="slot">${value ? `<img src="${escape(iconUrl(value))}" alt="" loading="lazy" decoding="async" fetchpriority="low">` : ""}</span>`;
+const navItem = (action, name, label, about, picked, fallback) => `<button class="nav-item" data-action="${action}" data-name="${escape(name)}">${slot(picked || fallback)}
+        <span><b>${escape(label)}</b><small>${escape(about)}</small><small>${picked ? escape(iconLabel(picked)) : "Default icon"}</small></span>
+        <span class="change">${icon("edit")}Change</span></button>`;
+const defaultIcon = name => { const c = state.navigator?.config; return c ? c.modes[name.toLowerCase()] ?? c.mode : ""; };
+
+function titlePreview(value) {
+  const list = state.data?.templates?.filter(t => t.templateType !== "proxy") || [], mode = (list.find(t => !t.lobby) || list[0])?.name || "PVP";
+  let color = "#FFFFFF";
+  return value.replaceAll("{mode}", mode).split(/(§.)/u).map(part => {
+    if (!/^§./u.test(part)) return part && `<span style="color:${color}">${escape(part)}</span>`;
+    color = MC_COLORS[part[1].toLowerCase()]?.[1] || (/r/i.test(part[1]) ? "#FFFFFF" : color);
+    return "";
+  }).join("");
+}
+
+function editTitle(id) {
+  const about = MENU_TITLES[id], fallback = state.navigator.config[id], overlay = document.createElement("div");
+  overlay.className = "overlay";
+  overlay.innerHTML = `<form class="modal" role="dialog" aria-modal="true" aria-label="Title of the ${about.label.toLowerCase()}"><h3>Title of the ${about.label.toLowerCase()}</h3>
+    <div class="mc" aria-hidden="true"></div>
+    <div class="field"><label for="title-name">Name</label><input class="input" id="title-name" maxlength="120" autocomplete="off" spellcheck="false" required>${about.hint ? `<p class="hint">${about.hint}</p>` : ""}</div>
+    <div class="field"><label id="title-color"></label><div class="swatches" role="group" aria-labelledby="title-color">${Object.entries(MC_COLORS).map(([code, [name, hex]]) => `<button type="button" class="swatch" data-code="${code}" title="${name}" aria-label="${name}" style="background:${hex}"></button>`).join("")}</div></div>
+    <div class="modal-actions"><button type="button" class="btn" data-default style="margin-right:auto">Use default</button><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">Save title</button></div></form>`;
+  document.body.append(overlay);
+  const q = sel => overlay.querySelector(sel), name = q("#title-name");
+  let code = "";
+  const value = () => (code && name.value.trim() ? "§" + code : "") + name.value.trim();
+  const show = () => {
+    q(".mc").innerHTML = titlePreview(value()) || "&nbsp;";
+    text(q("#title-color"), `Color: ${code ? MC_COLORS[code][0] : "none"}`);
+    overlay.querySelectorAll(".swatch").forEach(b => b.setAttribute("aria-pressed", b.dataset.code === code));
+  };
+  const load = title => { const [, c, rest] = title.match(/^(?:§([0-9a-jmnp-v]))?(.*)$/i); code = (c || "").toLowerCase(); name.value = rest; show(); };
+  const close = () => { overlay.remove(); $(`[data-action="edit-title"][data-name="${id}"]`)?.focus(); };
+  load(state.navigator.titles[id] || fallback);
+  overlay.addEventListener("click", e => {
+    if (e.target === overlay || e.target.closest("[data-close]")) return close();
+    if (e.target.closest("[data-default]")) return load(fallback);
+    const swatch = e.target.closest(".swatch");
+    if (swatch) { code = swatch.dataset.code; show(); }
+  });
+  overlay.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
+  name.addEventListener("input", show);
+  overlay.firstElementChild.addEventListener("submit", async e => {
+    e.preventDefault();
+    const title = value();
+    if (!await run("/navigator", "PATCH", { [id]: title === fallback ? "" : title }, `Title of the ${about.label.toLowerCase()} saved`)) return;
+    await loadNavigator();
+    close();
+  });
+  name.focus();
+}
+
+async function loadNavigator() {
+  try { state.navigator = await api("/navigator"); } catch { return; }
+  if (state.route.page === "navigator" && state.loaded) pages.navigator.update(state.data);
+}
+
+function navigatorNotice(nav, templates) {
+  const old = nav.installed.filter(i => !i.version || older(i.version, MODERN_NAV));
+  const button = (name, label) => `<button class="btn primary" data-action="install-navigator" data-name="${escape(name)}">${label}</button>`;
+  if (old.length) return old.map(i => `<div class="notice"><p><b>${escape(i.template)} has ${i.version ? `RustNav ${escape(i.version)}` : "a RustNav of unknown version"}.</b> It needs ${MODERN_NAV} or newer to show every icon and title you set here.</p>${button(i.template, `Update to ${escape(nav.version)}`)}</div>`).join("");
+  const lobby = templates.find(t => t.lobby);
+  if (!nav.installed.length && lobby) return `<div class="notice"><p><b>RustNav is not installed.</b> It gives players the compass that opens this menu.</p>${button(lobby.name, `Add to ${escape(lobby.name)}`)}</div>`;
+  return "";
+}
+
+const ICON_KINDS = [["", "All"], ["items/", "Items"], ["blocks/", "Blocks"], ["ui/", "Interface"], ["other", "Other"]];
+const pickTemplateIcon = name => pickIcon({ button: ["pick-icon", name], title: `Icon for ${name}`, now: findTemplate(name)?.icon, fallback: defaultIcon(name), save: icon => run(path("/templates", name), "PATCH", { icon }, `Icon of ${name} saved`) });
+const pickMenuIcon = id => pickIcon({ button: ["pick-menu-icon", id], title: MENU_BUTTONS[id].title, now: state.navigator?.icons?.[id], fallback: state.navigator?.config?.[id], save: async icon => {
+  const saved = await run("/navigator", "PATCH", { [id]: icon }, MENU_BUTTONS[id].saved);
+  if (saved) await loadNavigator();
+  return saved;
+} });
+async function pickIcon({ button: [action, id], title, now: current, fallback, save }) {
+  const overlay = document.createElement("div");
+  overlay.className = "overlay";
+  overlay.innerHTML = `<form class="modal picker" role="dialog" aria-modal="true" aria-label="${escape(title)}">
+    <div class="picker-now"><div id="icon-now" style="flex:none"></div><div><h3>${escape(title)}</h3>
+      <input class="input" id="icon-value" aria-label="Texture path or link" placeholder="Default, or paste a path or link" autocomplete="off" spellcheck="false" maxlength="300"></div></div>
+    <div class="picker-find"><input class="input" id="icon-search" type="search" placeholder="Search, e.g. diamond sword" aria-label="Search textures" autocomplete="off">
+      <div class="chips">${ICON_KINDS.map(([id, label]) => `<button type="button" class="chip" data-kind="${id}" aria-pressed="${id === ""}">${label}</button>`).join("")}</div></div>
+    <p class="picker-count" role="status">Loading textures…</p>
+    <div class="icons" tabindex="-1"></div>
+    <div class="modal-actions"><button type="button" class="btn" data-default>Use default</button><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">Save icon</button></div></form>`;
+  document.body.append(overlay);
+  const q = sel => overlay.querySelector(sel), value = q("#icon-value"), search = q("#icon-search"), grid = q(".icons");
+  let kind = "", found = [], shown = 0;
+  const close = () => { overlay.remove(); $(`[data-action="${action}"][data-name="${CSS.escape(id)}"]`)?.focus(); };
+  const picked = () => value.value.trim().replace(/^textures\/|\.png$/g, "");
+  const choose = icon => {
+    if (icon !== undefined) value.value = icon;
+    q("#icon-now").innerHTML = slot(value.value.trim() || fallback);
+    const now = picked();
+    grid.querySelectorAll(".tile").forEach(b => b.setAttribute("aria-pressed", b.dataset.icon === now));
+  };
+  const more = (count = 240) => {
+    const now = picked();
+    grid.insertAdjacentHTML("beforeend", found.slice(shown, shown + count).map(p => `<button type="button" class="tile" data-icon="${p}" title="textures/${p}" aria-pressed="${p === now}">${slot("textures/" + p)}<span>${escape(iconLabel(p))}</span></button>`).join(""));
+    shown = Math.min(found.length, shown + count);
+  };
+  const list = () => {
+    const words = search.value.toLowerCase().replace(/[_/]/g, " ").split(" ").filter(Boolean), want = words.join(" ");
+    const rank = p => { const n = iconLabel(p).toLowerCase(); return n === want ? 0 : n.startsWith(want) ? 1 : words.every(w => n.includes(w)) ? 2 : 3; };
+    found = state.textures.filter(p => (kind === "other" ? !/^(items|blocks|ui)\//.test(p) : p.startsWith(kind)) && words.every(w => p.toLowerCase().includes(w)));
+    if (want) found = found.map(p => [rank(p), p]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+    shown = 0;
+    grid.innerHTML = found.length ? "" : `<div class="empty">No texture is called that. Try a shorter word.</div>`;
+    grid.scrollTop = 0;
+    text(q(".picker-count"), plural(found.length, "texture"));
+    more();
+  };
+  choose(current || "");
+  overlay.addEventListener("click", e => {
+    if (e.target === overlay || e.target.closest("[data-close]")) return close();
+    if (e.target.closest("[data-default]")) return choose("");
+    const tile = e.target.closest("[data-icon]"), chip = e.target.closest("[data-kind]");
+    if (tile) choose("textures/" + tile.dataset.icon);
+    if (chip && state.textures) { kind = chip.dataset.kind; overlay.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", c === chip)); list(); }
+  });
+  overlay.addEventListener("keydown", e => {
+    if (e.key === "Escape") close();
+    if (e.key === "Enter" && e.target === search) e.preventDefault();
+  });
+  grid.addEventListener("scroll", () => { if (shown < found.length && grid.scrollTop + grid.clientHeight > grid.scrollHeight - 600) more(); });
+  search.addEventListener("input", () => { if (state.textures) list(); });
+  value.addEventListener("input", () => choose());
+  overlay.firstElementChild.addEventListener("submit", async e => {
+    e.preventDefault();
+    if (await save(value.value.trim())) close();
+  });
+  if (matchMedia("(hover: hover)").matches) search.focus(); else overlay.querySelector("[data-close]").focus();
+  try {
+    if (!state.textures) {
+      const response = await fetch("/v1/navigator/textures", { headers: { "auth-key": state.key } });
+      if (!response.ok) throw new Error(response.statusText);
+      state.textures = (await response.text()).split("\n").filter(Boolean);
+    }
+    list();
+    const at = found.indexOf(picked());
+    if (at >= shown) more(at - shown + 60);
+    if (at >= 0) grid.children[at].scrollIntoView({ block: "center" });
+  } catch { text(q(".picker-count"), "Could not load the textures. Close this window and try again."); }
+}
+
+/* Dialogs */
+function dialog({ title, fields, submit = "Save", danger = false }) {
+  return new Promise(resolve => {
+    const opener = document.activeElement;
+    const overlay = document.createElement("div");
+    overlay.className = "overlay";
+    overlay.innerHTML = `<form class="modal" role="dialog" aria-modal="true"><h3>${escape(title)}</h3>
+      ${fields.map(f => {
+        if (f.type === "checkbox") return `<div class="field check"><label for="f-${f.name}">${escape(f.label)}</label><label class="switch"><input type="checkbox" id="f-${f.name}" name="${f.name}" ${f.value ? "checked" : ""}><span></span></label></div>`;
+        if (f.type === "select") return `<div class="field"><label for="f-${f.name}">${escape(f.label)}</label><select class="input" id="f-${f.name}" name="${f.name}">${f.options.map(o => Array.isArray(o) ? o : [o, o]).map(([value, label]) => `<option value="${escape(value)}" ${value === f.value ? "selected" : ""}>${escape(label)}</option>`).join("")}</select></div>`;
+        if (f.type === "checks") return `<div class="field"><label>${escape(f.label)}</label><div class="checks">${f.options.map(o => `<label><input type="checkbox" name="${f.name}" value="${escape(o)}">${escape(o)}</label>`).join("") || `<span style="color:var(--muted)">No templates</span>`}</div></div>`;
+        if (f.type === "text-info") return `<p class="text">${escape(f.label)}</p>`;
+        return `<div class="field"><label for="f-${f.name}">${escape(f.label)}</label><input class="input" id="f-${f.name}" name="${f.name}" type="${f.type || "text"}" value="${escape(f.value ?? "")}" ${f.required ? "required" : ""} ${f.min !== undefined ? `min="${f.min}"` : ""} step="any"></div>`;
+      }).join("")}
+      <div class="modal-actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn ${danger ? "danger" : "primary"}" type="submit">${escape(submit)}</button></div>
+    </form>`;
+    const close = value => { overlay.remove(); if (opener?.isConnected) opener.focus(); resolve(value); };
+    overlay.addEventListener("click", e => { if (e.target === overlay || e.target.hasAttribute("data-close")) close(null); });
+    overlay.addEventListener("keydown", e => { if (e.key === "Escape") close(null); });
+    overlay.querySelector("form").addEventListener("submit", e => {
+      e.preventDefault();
+      const form = e.target;
+      const values = {};
+      for (const f of fields) {
+        if (f.type === "checkbox") values[f.name] = form.elements[f.name].checked;
+        else if (f.type === "checks") values[f.name] = [...form.querySelectorAll(`input[name="${f.name}"]:checked`)].map(i => i.value);
+        else if (f.type === "number") values[f.name] = Number(form.elements[f.name].value);
+        else if (f.type !== "text-info") values[f.name] = form.elements[f.name].value.trim();
+      }
+      close(values);
+    });
+    document.body.append(overlay);
+    (overlay.querySelector("input:not([type=checkbox]), select") || overlay.querySelector("[data-close]")).focus();
+  });
+}
+
+const confirmDialog = (title, info, submit, danger = true) => dialog({ title, submit, danger, fields: [{ type: "text-info", label: info }] });
+const countOn = name => findServer(name)?.players || 0;
+const whoLeaves = name => countOn(name) ? `${plural(countOn(name), "player")} on it will be disconnected.` : "Nobody is on it right now.";
+
+const actions = {
+  logout() { storage("remove", "rustcl_key"); location.reload(); },
+  theme() { setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark", true); },
+  "to-end"() { const t = $("#terminal"); t.scrollTop = t.scrollHeight; },
+  async copy(_, value) {
+    try { await navigator.clipboard.writeText(value); toast(`${value} copied`); } catch { toast("Your browser did not allow copying. Select the address instead.", true); }
+  },
+  "stop-all": async () => { if (await confirmDialog("Stop all servers?", "Every player is disconnected. Templates with “Start automatically” start new servers right after.", "Stop all")) run("/servers/stopAll", "POST", {}, "Stopping all servers"); },
+  "start-server": async () => {
+    if (!templateNames().length) return toast("Create a template first", true);
+    const v = await dialog({ title: "Start a server", submit: "Start", fields: [
+      { name: "template", label: "Template", type: "select", options: templateNames() },
+      { name: "count", label: "How many", type: "number", value: 1, min: 1 },
+    ] });
+    if (v) run("/servers/start", "POST", v, `Starting ${plural(v.count, "server")} of ${v.template}`);
+  },
+  "start-template": (_, name) => run("/servers/start", "POST", { template: name }, `Starting a ${name} server`),
+  "save-server": (_, name) => run(path("/servers", name) + "/save", "POST", undefined, `Saving ${name} into its template`),
+  "restart-server": async (_, name) => { if (!countOn(name) || await confirmDialog(`Restart ${name}?`, whoLeaves(name), "Restart", false)) run(path("/servers", name) + "/restart", "POST", {}, `Restarting ${name}`); },
+  "restart-template": async (_, name) => {
+    const t = findTemplate(name);
+    if (await confirmDialog(`Restart every ${name} server?`, `${plural(t.servers, "server")} with ${plural(t.players, "player")} will restart.`, "Restart", false)) run(path("/servers", name) + "/restart", "POST", {}, `Restarting ${name}`);
+  },
+  "stop-server": async (_, name) => {
+    const s = findServer(name), t = findTemplate(s?.template);
+    const again = t?.autoStart && t.servers <= t.minServerCount ? " RustCL starts a new one, because this template always keeps servers running." : "";
+    if (!countOn(name) && !again || await confirmDialog(`Stop ${name}?`, whoLeaves(name) + again, "Stop")) run(path("/servers", name) + "/stop", "POST", {}, `Stopping ${name}`);
+  },
+  "kill-server": async (_, name) => { if (await confirmDialog(`Kill ${name}?`, `The server is closed at once without saving. Use this only when Stop does not work. ${whoLeaves(name)}`, "Kill")) run(path("/servers", name) + "/stop", "POST", { force: true }, `${name} killed`); },
+  "create-template": async () => {
+    const v = await dialog({ title: "New template", submit: "Create", fields: [
+      { name: "name", label: "Name", required: true },
+      { name: "templateType", label: "Type", type: "select", options: [["server", "PocketMine server"], ["proxy", "WaterdogPE proxy"]] },
+      { name: "lobby", label: "This is the lobby", type: "checkbox" },
+    ] });
+    if (v && await run("/templates", "POST", v, `Template ${v.name} created`)) location.hash = link("template", v.name);
+  },
+  "delete-template": async (_, name) => { if (await confirmDialog(`Delete ${name}?`, "Its servers stop and the template's folder is deleted, with its plugins and worlds. This can't be undone.", "Delete")) run(path("/templates", name), "DELETE", undefined, `${name} deleted`); },
+  "pick-icon": (_, name) => pickTemplateIcon(name),
+  "pick-menu-icon": (_, id) => pickMenuIcon(id),
+  "edit-title": (_, id) => editTitle(id),
+  "spawn-world": async (_, world) => {
+    const { name } = state.route;
+    if (await run(path("/templates", name), "PATCH", { spawnWorld: world }, `Saved. Restart the ${name} servers to use it.`)) loadTab();
+  },
+  "install-navigator": async (_, name) => {
+    if (!await confirmDialog(`Install RustNav ${state.navigator.version} in ${name}?`, "It replaces the RustNav in this template. The config is kept. Running servers use it after a restart.", "Install", false)) return;
+    if (await run(path("/navigator", name), "POST", undefined, `RustNav installed. Restart the ${name} servers to use it.`)) loadNavigator();
+  },
+  "manage-player": (_, name) => openPlayer(name),
+  "unban-player": (_, name) => run(path("/players", name) + "/ban", "DELETE", undefined, `${name} unbanned`),
+  "clone-template": async (_, name) => {
+    const v = await dialog({ title: `Clone ${name}`, submit: "Clone", fields: [
+      { name: "name", label: "Name of the copy", value: `${name}2`, required: true },
+      { type: "text-info", label: "Plugins, worlds, packs and settings are copied." },
+    ] });
+    if (v) run(path("/templates", name) + "/clone", "POST", v, `${name} cloned into ${v.name}`);
+  },
+  "create-group": async () => {
+    const v = await dialog({ title: "New server group", submit: "Create", fields: [
+      { name: "name", label: "Name", required: true },
+      { name: "templates", label: "Templates", type: "checks", options: templateNames() },
+    ] });
+    if (v) run("/groups", "POST", v, `Group ${v.name} created`);
+  },
+  "delete-group": async (_, name) => { if (await confirmDialog(`Delete the group ${name}?`, "Its templates stay.", "Delete")) run(path("/groups", name), "DELETE", undefined, `Group ${name} deleted`); },
+  unwhitelist: (_, name) => run("/maintenance", "DELETE", { player: name }, `${name} removed`),
+  "remove-manager": (_, name) => run("/managers", "DELETE", { player: name }, `${name} is no longer a manager`),
+  "delete-file": async (button, name) => {
+    const dir = button.dataset.dir, template = state.route.name;
+    if (!await confirmDialog(`Delete ${name}?`, `It is removed from ${template}. Running servers keep their copy until they restart.`, "Delete")) return;
+    try { await api(`${path("/templates", template)}/files/${dir}/${encodeURIComponent(name)}`, "DELETE"); toast(`${name} deleted`); }
+    catch (error) { toast(error.message, true); }
+    loadTab();
+  },
+  "save-settings": async () => {
+    try { await api(path("/templates", state.route.name) + "/settings", "PUT", $("#settings-text").value, true); toast("Saved. Restart the servers to use it."); loadTab(); }
+    catch (error) { toast(error.message, true); }
+  },
+  "reset-settings": async () => {
+    if (!await confirmDialog("Use the global file?", "This template's own copy is deleted.", "Delete copy")) return;
+    try { await api(path("/templates", state.route.name) + "/settings", "PUT", "", true); toast("Using the global file"); loadTab(); }
+    catch (error) { toast(error.message, true); }
+  },
+  "open-data": async (_, file) => { if (await mayLeave()) { state.dataPath = file; loadTab(); } },
+  "save-data": async () => { if (state.dataPath) await writeData(state.dataPath, $("#data-text").value); },
+  "new-data": async () => {
+    if (!await mayLeave()) return;
+    const v = await dialog({ title: "New file", submit: "Create", fields: [{ name: "file", label: "Path, e.g. RustCore/config.yml", required: true }] });
+    if (v && await writeData(v.file, "")) { state.dataPath = v.file; loadTab(); }
+  },
+  "delete-data": async (_, file) => {
+    if (!await confirmDialog(`Delete ${file}?`, "The plugin makes a new default file when it needs one.", "Delete")) return;
+    try { await api(`${path("/templates", state.route.name)}/data/file?path=${encodeURIComponent(file)}`, "DELETE"); toast(`${file} deleted`); }
+    catch (error) { toast(error.message, true); }
+    loadTab();
+  },
+  "starter-kit": async () => {
+    let kits;
+    try { kits = await api("/kits"); } catch (error) { return toast(error.message, true); }
+    const v = await dialog({ title: "Set up a starter kit", submit: "Set up", fields: [
+      ...kits.map(k => ({ type: "text-info", label: `${k.title}: ${k.about} Templates: ${k.templates.join(", ")}.` })),
+      { name: "kit", label: "Kit", type: "select", options: kits.map(k => [k.id, k.title]) },
+      { type: "text-info", label: "Templates you already have stay as they are." },
+    ] });
+    if (v) run("/kits", "POST", v, "Starter kit set up");
+  },
+};
+
+/* Theme */
+function setTheme(theme, save) {
+  document.documentElement.dataset.theme = theme;
+  if (save) storage("set", "rustcl_theme", theme);
+  const next = theme === "dark" ? "light" : "dark", button = $("#theme-button");
+  button.innerHTML = icon(next === "light" ? "sun" : "moon");
+  button.title = `Switch to ${next} mode`;
+  button.setAttribute("aria-label", button.title);
+}
+
+/* Navigation: the page is in the address, so refresh, back and bookmarks work */
+function readRoute() {
+  const parts = location.hash.replace(/^#\/?/, "").split("/").map(p => { try { return decodeURIComponent(p); } catch { return p; } });
+  const page = Object.hasOwn(pages, parts[0]) ? parts[0] : "servers";
+  return ["server", "template"].includes(page) && !parts[1] ? { page: page + "s" } : { page, name: parts[1], tab: parts[2] };
+}
+const mayLeave = async () => {
+  if (!state.dirty) return true;
+  const leave = !!await confirmDialog("Leave without saving?", "Your changes in this editor are lost.", "Leave");
+  if (leave) state.dirty = false;
+  return leave;
+};
+
+async function navigate() {
+  if (state.dirty && state.hash !== undefined && location.hash !== state.hash) {
+    const target = location.hash;
+    history.replaceState(null, "", state.hash || "#/servers");
+    if (!await mayLeave()) return;
+    history.pushState(null, "", target);
+  }
+  const before = state.route, r = state.route = readRoute(), page = pages[r.page];
+  state.hash = location.hash;
+  if (before.name !== r.name) state.dataPath = null;
+  if (r.page === "template" && r.tab && !Object.hasOwn(TEMPLATE_TABS, r.tab)) r.tab = undefined;
+  state.dirty = false;
+  state.log = { lines: [], since: 0 };
+  document.querySelectorAll("[data-nav]").forEach(a => {
+    const on = a.dataset.nav === (page.nav || r.page);
+    a.classList.toggle("active", on);
+    if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  });
+  document.title = `${page.title(r)} · RustCL`;
+  $("#content").innerHTML = page.render(r);
+  window.scrollTo(0, 0);
+  if (state.loaded) page.update(state.data, r);
+  const term = $("#terminal");
+  if (term) {
+    term.addEventListener("scroll", () => $("#to-end").classList.toggle("hidden", term.scrollTop + term.clientHeight >= term.scrollHeight - 60));
+    pollLogs();
+    if (matchMedia("(hover: hover)").matches) $("#command").focus({ preventScroll: true });
+  }
+}
+
+async function refresh() {
+  try {
+    const keys = ["stats", "servers", "templates", "players", "groups", "maintenance", "managers", "modules", "bans"];
+    const values = await Promise.all(keys.map(k => api("/" + k)));
+    state.data = Object.fromEntries(keys.map((k, i) => [k, values[i]]));
+    state.loaded = true;
+    $("#offline").classList.add("hidden");
+    text($("#cloud-name"), state.data.stats.cloudName);
+    pages[state.route.page].update(state.data, state.route);
+  } catch (error) {
+    if (error.message === "unauthorized") { storage("remove", "rustcl_key"); return location.reload(); }
+    if (error instanceof TypeError && !/fetch|network|load/i.test(error.message)) throw error;
+    $("#offline").classList.remove("hidden");
+  }
+}
+
+function record() {
+  for (const s of state.data.servers || []) {
+    state.templateOf[s.name] = s.template;
+    const h = state.history[s.name] ??= { cpu: [], memory: [], players: [] };
+    if (s.cpuUsage >= 0) h.cpu.push(s.cpuUsage);
+    if (s.memoryUsage >= 0) h.memory.push(s.memoryUsage);
+    h.players.push(s.players);
+    for (const list of Object.values(h)) if (list.length > 90) list.shift();
+  }
+}
+
+async function start() {
+  $("#login").classList.add("hidden");
+  $("#app").classList.remove("hidden");
+  navigate();
+  const loop = async () => { await refresh(); record(); setTimeout(loop, 2000); };
+  const logs = async () => { await pollLogs(); setTimeout(logs, 1200); };
+  loop(); logs();
+}
+
+/* Events */
+window.addEventListener("hashchange", navigate);
+window.addEventListener("beforeunload", e => { if (state.dirty) e.preventDefault(); });
+
+document.addEventListener("click", e => {
+  const button = e.target.closest("[data-action]");
+  if (button && !button.disabled) actions[button.dataset.action]?.(button, button.dataset.name);
+});
+
+document.addEventListener("change", e => {
+  const el = e.target;
+  if (el.dataset.module) run("/modules", "POST", { module: el.dataset.module, enabled: el.checked }, "Saved");
+  if (el.dataset.upload && el.files.length) { uploadFiles(el.dataset.upload, [...el.files]); el.value = ""; }
+});
+
+document.addEventListener("input", e => {
+  if (e.target.id === "server-search") { state.search = e.target.value.trim(); if (state.loaded) pages.servers.update(state.data); }
+  if (e.target.matches("[data-editor]") || e.target.closest("#settings-form")) state.dirty = true;
+});
+
+document.addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && $("[data-editor]")) {
+    e.preventDefault();
+    actions[$("#data-text") ? "save-data" : "save-settings"]();
+  }
+  if (e.target.id !== "command" || !["ArrowUp", "ArrowDown"].includes(e.key) || !state.commands.length) return;
+  e.preventDefault();
+  state.commandAt = Math.max(0, Math.min(state.commands.length, state.commandAt + (e.key === "ArrowUp" ? -1 : 1)));
+  e.target.value = state.commands[state.commandAt] || "";
+});
+
+document.addEventListener("error", e => { if (e.target.matches?.(".slot img")) e.target.parentNode.classList.add("broken"); }, true);
+
+document.addEventListener("submit", async e => {
+  const form = e.target;
+  if (form.closest(".overlay")) return;
+  e.preventDefault();
+  if (form.id === "login-form") {
+    state.key = $("#key").value.trim();
+    try { await api("/stats"); storage("set", "rustcl_key", state.key); start(); }
+    catch (error) { $("#login-error").textContent = error.message === "unauthorized" ? "That key is wrong. Check storage/config.json." : "RustCL is not answering. Is it running?"; }
+  } else if (form.id === "command-form") {
+    const command = $("#command").value.trim();
+    $("#command").value = "";
+    if (command) sendCommand(command);
+  } else if (form.id === "settings-form") {
+    const name = state.route.name;
+    const values = Object.fromEntries([...form.elements].filter(i => i.name).map(i => [i.name, i.type === "checkbox" ? i.checked : Number(i.value)]));
+    if (await run(path("/templates", name), "PATCH", values, `${name} saved`)) state.dirty = false;
+  } else {
+    const player = form.elements.player?.value.trim();
+    form.reset();
+    if (!player) return;
+    if (form.id === "manage-form") openPlayer(player);
+    if (form.id === "maintenance-form") run("/maintenance", "POST", { player }, `${player} added`);
+    if (form.id === "managers-form") run("/managers", "POST", { player }, `${player} is now a manager`);
+  }
+});
+
+setTheme(document.documentElement.dataset.theme);
+if (state.key) api("/stats").then(start).catch(() => $("#login").classList.remove("hidden"));
+else $("#login").classList.remove("hidden");
+</script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+name: RustBridge
+version: 1.0.0
+author: RustCL
+main: rustcl.bridge.RustBridge

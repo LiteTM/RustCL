@@ -1,0 +1,7 @@
+name: RustAPI
+version: 1.0.0
+antigen: rustcl\api
+api: [5.0.0]
+php: [8.2]
+authors: [RustCL]
+description: Use the RustCL cloud from any plugin through RustBridge. Safe to use when RustBridge isn't installed.
